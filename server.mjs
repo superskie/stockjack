@@ -61,8 +61,9 @@ wss.on('connection', (ws, req) => {
     send({ t: 'hello', role: 'tv', code: entry.room.code });
     broadcast(entry);
   } else if (role === 'phone') {
-    const code = (q.get('code') || '').toUpperCase();
+    let code = (q.get('code') || '').toUpperCase();
     entry = rooms.get(code);
+    if (!entry && q.get('create') === '1') { code = newCode(); entry = { room: G.createRoom(code), socks: new Set(), tvs: 0 }; rooms.set(code, entry); entry.creating = true; }
     if (!entry) { send({ t: 'error', err: 'No room with that code', fatal: true }); return ws.close(); }
     pid = q.get('pid');
     let p = pid && entry.room.players.find(x => x.id === pid);
@@ -72,6 +73,7 @@ wss.on('connection', (ws, req) => {
       pid = uid();
       const r = G.addPlayer(entry.room, { id: pid, name: q.get('name'), us: q.get('us') === '1' });
       if (r.err) { send({ t: 'error', err: r.err, fatal: true }); return ws.close(); }
+      if (entry.creating) { entry.room.hostPid = pid; entry.room.host.name = r.player.name; entry.creating = false; }
     }
     ws.pid = pid;
     entry.socks.add(ws);
@@ -82,7 +84,8 @@ wss.on('connection', (ws, req) => {
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const room = entry.room; const now = Date.now(); let r = { ok: true };
-    if (ws.isTv) {
+    const isHost = ws.isTv || (pid && pid === room.hostPid);
+    if (isHost && ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again'].includes(m.t)) {
       if (m.t === 'addBot') r = G.addBot(room, now);
       else if (m.t === 'fillBots') { while (room.players.length < (m.n || 8) && !r.err) r = G.addBot(room, now); }
       else if (m.t === 'kick') G.removePlayer(room, m.pid);
@@ -90,8 +93,8 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'host') { Object.assign(room.host, { name: String(m.name || room.host.name).slice(0, 20), perGift: Math.max(1, Math.min(100, +m.perGift || room.host.perGift)) }); }
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
-      else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null }; for (const p of old.players.filter(p => p.bot || p.connected)) G.addPlayer(fresh, p); entry.room = fresh; }
-    } else {
+      else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null }; for (const p of old.players.filter(p => p.bot || p.connected)) G.addPlayer(fresh, p); fresh.hostPid = old.hostPid; entry.room = fresh; }
+    } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
       else if (m.t === 'leave') { G.removePlayer(room, pid); }
@@ -103,7 +106,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     entry.socks.delete(ws);
     if (ws.isTv) entry.tvs--;
-    else if (pid) { const p = entry.room.players.find(x => x.id === pid); if (p) { if (entry.room.phase === 'lobby') G.removePlayer(entry.room, pid); else p.connected = false; } }
+    else if (pid) { const p = entry.room.players.find(x => x.id === pid); if (p) { if (entry.room.phase === 'lobby' && pid !== entry.room.hostPid) G.removePlayer(entry.room, pid); else p.connected = false; } }
     broadcast(entry);
   });
 });

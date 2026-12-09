@@ -152,7 +152,7 @@ export function tick(room, now = Date.now(), rand = Math.random) {
 // What clients see. Wrapped gifts hide their ticker.
 export function view(room, now = Date.now()) {
   return {
-    code: room.code, phase: room.phase, round: room.round, total: room.players.length,
+    code: room.code, hostPid: room.hostPid || null, phase: room.phase, round: room.round, total: room.players.length,
     chooser: room.chooser, msLeft: room.deadline ? Math.max(0, room.deadline - now) : 0, turnMs: TURN_MS,
     noStealBack: room.noStealBack, maxSteals: MAX_STEALS,
     host: room.host,

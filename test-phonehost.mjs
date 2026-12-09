@@ -1,0 +1,17 @@
+
+import WebSocket from 'ws';
+const BASE=process.env.BASE||'http://localhost:8823', WS=BASE.replace(/^http/,'ws')+'/ws';
+const open=q=>new Promise(r=>{const ws=new WebSocket(WS+'?'+q);const st={ws,msgs:[]};ws.on('message',d=>{const m=JSON.parse(d);st.msgs.push(m);if(m.t==='state')st.last=m.s;if(m.t==='hello')st.hello=m});ws.on('open',()=>r(st))});
+const wait=ms=>new Promise(r=>setTimeout(r,ms)); const until=async(f,ms=20000)=>{const t=Date.now();while(Date.now()-t<ms){if(f())return;await wait(50)}throw new Error('timeout')};
+const h=await open('role=phone&create=1&name=Mom'); await until(()=>h.hello&&h.last);
+console.log('created',h.hello.code,'hostPid ok',h.last.hostPid===h.hello.pid);
+const g=await open(`role=phone&code=${h.hello.code}&name=Leo`); await until(()=>g.hello);
+g.ws.send(JSON.stringify({t:'start'})); await wait(200);
+console.log('non-host start rejected:', h.last.phase==='lobby');
+h.ws.send(JSON.stringify({t:'speed',ms:300})); h.ws.send(JSON.stringify({t:'fillBots',n:5})); await until(()=>h.last.players.length===5);
+h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play');
+const auto=ph=>ph.ws.on('message',()=>{const s=ph.last;if(s?.phase==='play'&&s.chooser===ph.hello.pid&&ph.b!==s.events.at(-1)?.id){ph.b=s.events.at(-1)?.id;const w=s.gifts.find(x=>!x.open);ph.ws.send(JSON.stringify({t:'unwrap',gift:w.id}))}});
+auto(h);auto(g);
+await until(()=>h.last.phase==='end',60000); console.log('ended');
+h.ws.send(JSON.stringify({t:'again'})); await until(()=>h.last.phase==='lobby'); console.log('again ok, host kept:',h.last.hostPid===h.hello.pid, 'players',h.last.players.length);
+process.exit(0);
