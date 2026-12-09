@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stockjack · Demo board</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@800;900&family=Titan+One&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#2b1247;--cream:#fff6e4;--yel:#ffd23f;--red:#ff3d57}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{background:radial-gradient(circle at 20px 20px,rgba(255,122,184,.35) 0 5px,transparent 6px) 0 0/60px 80px,linear-gradient(180deg,#4a2357,#1f0c28);font-family:"Nunito",sans-serif;font-weight:900;color:#fff}
+#board{position:absolute;left:50%;top:50%;width:1760px;height:990px;transform-origin:0 0}
+h1{font-family:"Titan One";font-weight:400;font-size:46px;position:absolute;left:40px;top:22px;color:var(--yel);-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;text-shadow:0 5px 0 var(--ink)}
+h1 small{font-family:"Nunito";font-size:20px;color:#fff;-webkit-text-stroke:0;text-shadow:none;margin-left:14px;font-weight:900}
+.tv{position:absolute;left:40px;top:100px;width:1040px;height:621px;border:10px solid var(--ink);border-radius:26px;overflow:hidden;box-shadow:0 12px 0 #1a0a30,0 30px 50px rgba(0,0,0,.4);background:#000}
+.tv iframe{width:1440px;height:860px;border:0;transform:scale(.7083);transform-origin:0 0}
+.stand{position:absolute;left:460px;top:733px;width:200px;height:22px;background:var(--ink);border-radius:0 0 14px 14px}
+.ph{position:absolute;top:100px;width:190px;border:7px solid var(--ink);border-radius:30px;overflow:hidden;height:395px;box-shadow:0 9px 0 #1a0a30,0 20px 30px rgba(0,0,0,.4);background:#000}
+.ph iframe{width:390px;height:844px;border:0;transform:scale(.4513);transform-origin:0 0}
+.cap{position:absolute;font-size:17px;text-align:center;width:190px;line-height:1.2}
+.cap b{display:block;font-family:"Titan One";font-weight:400;font-size:21px;color:var(--yel);letter-spacing:.03em}
+.how{position:absolute;left:40px;top:790px;width:1680px;display:flex;gap:18px}
+.how div{flex:1;background:var(--cream);color:var(--ink);border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink);padding:12px 16px;font-size:17px;line-height:1.25}
+.how b{display:block;font-family:"Titan One";font-weight:400;font-size:22px;color:var(--red)}
+.side{position:absolute;left:1120px;top:600px;width:600px;font-size:18px;line-height:1.35;color:#e6dcff}
+</style>
+<link rel="stylesheet" href="felt.css">
+</head>
+<body class="dm">
+<div id="board">
+ <h1>STOCKJACK <small>White Elephant with real stocks. One pot, ten gifts, zero mercy.</small></h1>
+ <div class="tv"><iframe id="tv" title="TV"></iframe></div><div class="stand"></div>
+ <div class="ph" style="left:1120px"><iframe data-s="turn" title="Leo"></iframe></div>
+ <div class="ph" style="left:1325px"><iframe data-s="hold" title="Ben"></iframe></div>
+ <div class="ph" style="left:1530px"><iframe data-s="claim" title="Rosa"></iframe></div>
+ <div class="cap" style="left:1120px;top:515px"><b>LEO</b>robbed, picks next</div>
+ <div class="cap" style="left:1325px;top:515px"><b>BEN</b>holding the hot gift</div>
+ <div class="cap" style="left:1530px;top:515px"><b>GRANDMA</b>claims with a passkey</div>
+ <div class="side">The TV is the room. Phones are the controllers. Join with code JX4K at stockjack.xyz. No wallet needed to play. Demo data.</div>
+ <div class="how">
+  <div><b>1. HOST FUNDS THE POT</b>Mom drops $100 once. It becomes 10 wrapped gifts, $10 of a hidden stock each.</div>
+  <div><b>2. UNWRAP OR STEAL</b>On your turn, open a mystery gift or yoink one that is already open.</div>
+  <div><b>3. THREE STEALS LOCK IT</b>No steal-backs. Get robbed and you pick next.</div>
+  <div><b>4. KEEP THE STOCK</b>Claim with a passkey. Values lock at the Jan 4 open.</div>
+ </div>
+</div>
+<script>
+const paused=new URLSearchParams(location.search).has('paused');
+document.getElementById('tv').src='tv.html'+(paused?'?paused=1':'');
+document.querySelectorAll('.ph iframe').forEach(f=>f.src='phone.html?s='+f.dataset.s);
+const b=document.getElementById('board');
+function fit(){const s=Math.min(innerWidth/1760,innerHeight/990);b.style.transform=`scale(${s}) translate(-50%,-50%)`}
+addEventListener('resize',fit);fit();
+</script>
+</body>
+</html>

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Stockjack · Phone</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&family=Titan+One&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#2b1247;--cream:#fff6e4;--red:#ff3d57;--red2:#c9143a;--yel:#ffd23f;--mint:#12b47e;--grape:#6b3fe0;--pink:#ff7ab8;--muted:#7a6a99;--lav:#e6dcff}
+html{font-synthesis:none}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;color:#fff;font-family:"Nunito",system-ui,sans-serif;font-weight:800;overflow-x:hidden;
+ background:radial-gradient(circle at 16px 16px,rgba(255,122,184,.45) 0 4px,transparent 5px) 0 0/48px 64px,radial-gradient(circle at 40px 48px,rgba(255,122,184,.45) 0 4px,transparent 5px) 0 0/48px 64px,
+ repeating-linear-gradient(90deg,rgba(255,255,255,.06) 0 24px,transparent 24px 48px),linear-gradient(180deg,#6a3378 0,#43204f 100%)}
+.d{font-family:"Titan One","Nunito",sans-serif;font-weight:400}
+.wrap{position:relative;padding:14px 16px 22px;max-width:440px;margin:0 auto}
+.top{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.top .bean{flex:none;filter:drop-shadow(0 3px 0 var(--ink))}
+.top .who{flex:1;font-size:19px;line-height:1.05;font-weight:900}
+.top .who i{display:block;font-style:normal;font-weight:800;font-size:13.5px;color:var(--lav)}
+.logo{font-size:15px;letter-spacing:.04em;color:var(--yel);-webkit-text-stroke:1px var(--ink);text-shadow:0 2px 0 var(--ink)}
+.timer{width:52px;height:52px;border-radius:50%;background:var(--yel);color:var(--ink);border:4px solid var(--ink);box-shadow:0 4px 0 var(--ink);display:grid;place-items:center;font-size:22px;transform:rotate(6deg);position:relative}
+.timer::before{content:"";position:absolute;inset:2px;border-radius:50%;background:conic-gradient(var(--red) 0 68%,transparent 0);-webkit-mask:radial-gradient(circle,transparent 62%,#000 64%);mask:radial-gradient(circle,transparent 62%,#000 64%)}
+h1{font-family:"Titan One";font-weight:400;font-size:33px;line-height:1.04;-webkit-text-stroke:2px var(--ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--ink)}
+h1 em{font-style:normal;color:var(--yel)}
+.sub{font-size:16px;color:var(--lav);margin-top:8px;line-height:1.3}
+.stk{background:var(--cream);color:var(--ink);border:4px solid var(--ink);border-radius:20px;box-shadow:0 6px 0 var(--ink)}
+.btn{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:78px;border:4px solid var(--ink);border-radius:24px;
+ font-family:"Titan One";font-size:27px;letter-spacing:.02em;color:#fff;cursor:pointer;position:relative;overflow:hidden;text-align:left;line-height:1.05;
+ background:repeating-linear-gradient(115deg,var(--red) 0 30px,#ff5a6e 30px 60px);box-shadow:0 7px 0 var(--ink)}
+.btn span>b{font-weight:400;-webkit-text-stroke:1.5px var(--ink);paint-order:stroke fill;text-shadow:0 3px 0 var(--ink)}
+.btn small{display:block;font-family:"Nunito";font-size:13.5px;font-weight:900;letter-spacing:0;margin-top:3px}
+.btn svg{flex:none;animation:wig 1.6s ease-in-out infinite}
+@keyframes wig{0%,60%,100%{transform:rotate(0)}70%{transform:rotate(-12deg) scale(1.1)}85%{transform:rotate(10deg) scale(1.1)}}
+.btn.gold{background:repeating-linear-gradient(115deg,var(--yel) 0 30px,#ffdf6e 30px 60px);color:var(--ink)}
+.btn.gold span>b{-webkit-text-stroke:0;text-shadow:none;font-size:22px;white-space:nowrap}
+.btn.gold{gap:9px;padding:0 8px}
+@media (max-width:375px){.btn.gold span>b{font-size:19.5px}.logo{display:none}}
+.or{display:flex;align-items:center;gap:10px;margin:18px 2px 10px;font-family:"Titan One";font-size:16px;letter-spacing:.1em;color:var(--yel);text-shadow:0 2px 0 var(--ink)}
+.or::before,.or::after{content:"";flex:1;height:4px;border-radius:4px;background:rgba(255,255,255,.25)}
+.list{display:flex;flex-direction:column;gap:9px}
+.g{display:flex;align-items:center;gap:10px;padding:5px 7px 5px 7px;border-radius:18px;box-shadow:0 4px 0 var(--ink)}
+.coin{width:46px;height:46px;border-radius:50%;border:3px solid var(--ink);display:grid;place-items:center;font-family:"Titan One";font-size:12.5px;color:#fff;flex:none;box-shadow:0 0 0 3px var(--yel) inset;-webkit-text-stroke:.6px var(--ink);text-shadow:0 1.5px 0 var(--ink)}
+.g .info{flex:1;min-width:0}
+.g .tk{font-family:"Titan One";font-size:20px;line-height:1;display:flex;gap:7px;align-items:center}
+.r{font-family:"Nunito";font-weight:900;font-size:14.5px;display:inline-flex;align-items:center;gap:3px}
+.tri{width:0;height:0;border:5px solid transparent;display:inline-block}
+.tri.up{border-bottom:9px solid var(--mint);border-top:0}.tri.dn{border-top:9px solid var(--red);border-bottom:0}
+.up{color:#0b8f62}.dn{color:var(--red2)}
+.g .ow{font-size:13.5px;font-weight:800;color:var(--muted);display:flex;align-items:center;gap:5px;margin-top:2px;white-space:nowrap}
+.pips{display:inline-flex;gap:3px}.pips u{width:8px;height:8px;border-radius:50%;background:#d9cdea}.pips u.on{background:var(--red)}
+.steal{min-width:88px;height:46px;border-radius:15px;border:3px solid var(--ink);background:var(--yel);color:var(--ink);font-family:"Titan One";font-size:17px;box-shadow:0 4px 0 var(--ink);display:flex;align-items:center;justify-content:center;gap:4px;flex:none}
+.g.off{background:#cfc3e6;box-shadow:none;border-style:dashed}
+.g.off .coin,.g.off .tk{opacity:.55}
+.g.off .steal{background:transparent;box-shadow:none;border:none;color:var(--muted);font-family:"Nunito";font-weight:900;font-size:12.5px;line-height:1.1;text-align:center;min-width:80px}
+.foot{margin-top:14px;font-size:13px;color:var(--lav);text-align:center;line-height:1.4}
+/* hold / claim stage */
+.stage{display:grid;place-items:center;margin:8px -16px 6px;position:relative;height:236px;overflow:hidden}
+.stage .rays{position:absolute;width:420px;height:420px;background:repeating-conic-gradient(rgba(255,210,63,.5) 0 10deg,transparent 10deg 24deg);border-radius:50%;-webkit-mask:radial-gradient(circle,#000 22%,transparent 66%);mask:radial-gradient(circle,#000 22%,transparent 66%);animation:spin 18s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+.bigcoin{width:168px;height:168px;border-radius:50%;border:5px solid var(--ink);display:grid;place-items:center;font-family:"Titan One";font-size:46px;color:#fff;position:relative;-webkit-text-stroke:2.5px var(--ink);paint-order:stroke fill;text-shadow:0 4px 0 var(--ink);
+ box-shadow:0 0 0 9px var(--yel) inset,0 0 0 13px var(--ink) inset,0 8px 0 var(--ink);animation:bob 2.4s ease-in-out infinite}
+.bigcoin.hot{box-shadow:0 0 0 9px var(--red) inset,0 0 0 13px var(--ink) inset,0 8px 0 var(--ink)}
+@keyframes bob{50%{transform:translateY(-8px) rotate(-4deg)}}
+.stage .peek{position:absolute;left:50%;bottom:-6px;margin-left:44px;filter:drop-shadow(0 4px 0 var(--ink));animation:bob 2.4s -.4s ease-in-out infinite}
+.meter{display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:12px}
+.meter .slots{display:flex;gap:6px;flex:none}
+.meter .sl{width:44px;height:44px;border-radius:14px;border:3px solid var(--ink);display:grid;place-items:center;background:var(--red)}
+.meter .sl.e{background:transparent;border-style:dashed;animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{50%{background:rgba(255,61,87,.25)}}
+.meter .tx{font-size:14.5px;line-height:1.2}
+.meter .tx b{display:block;font-family:"Titan One";font-weight:400;font-size:19px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px}
+.stat div{padding:8px 6px 7px;text-align:center}
+.stat b{display:block;font-family:"Titan One";font-weight:400;font-size:24px;line-height:1.05}
+.stat span{font-size:12px;color:var(--muted);font-weight:900;letter-spacing:.05em}
+.note{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:16px;background:rgba(43,18,71,.55);font-size:14.5px;line-height:1.25}
+.note svg{flex:none}
+.tagcard{padding:4px 14px 4px;margin-bottom:12px;position:relative;transform:rotate(-1deg)}
+.row{display:flex;justify-content:space-between;gap:10px;font-weight:900;font-size:15px;padding:8px 0;border-bottom:2px dashed #d9cdea}
+.row span:first-child{color:var(--muted);font-weight:800}
+.ok{display:flex;gap:8px;align-items:center;justify-content:center;padding:6px 12px;border-radius:99px;font-size:14px;background:var(--mint);border:3px solid var(--ink);margin:0 auto 12px;width:max-content;max-width:100%}
+.confetti{position:fixed;inset:0;contain:strict;z-index:0;pointer-events:none;overflow:hidden}
+.confetti i{position:absolute;top:-16px;width:9px;height:15px;border:2px solid var(--ink);border-radius:3px;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+#app>*{position:relative;z-index:1}#app>.confetti{position:fixed;z-index:0}
+</style>
+<link rel="stylesheet" href="felt.css">
+</head>
+<body class="ph">
+<svg width="0" height="0" style="position:absolute"><filter id="fuzz" x="-8%" y="-8%" width="116%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/><feColorMatrix in="n" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 -.22" result="w"/><feComposite in="w" in2="d" operator="in" result="wf"/><feMerge><feMergeNode in="d"/><feMergeNode in="wf"/></feMerge></filter></svg>
+<div class="wrap" id="app"></div>
+<script>
+const S=new URLSearchParams(location.search).get('s')||'turn';
+const INK='#3a1a45';
+const G={GOOGL:{c:'#4f8dff',r:31,o:'Maya',s:0},AAPL:{c:'#9aa3b8',r:12,o:'Rosa',s:0},TSLA:{c:'#ff4a5c',r:-9,o:'Kai',s:1},META:{c:'#3aa0ff',r:24,o:'Priya',s:1},AMZN:{c:'#ffa41c',r:7,o:'Dad',s:0},NVDA:{c:'#7cc40f',r:38,o:'Ben',s:2}};
+const B={Leo:{c:'#7fd3ff',f:'shock',h:'santa'},Ben:{c:'#8ff0d8',f:'smug',h:'burglar'},Rosa:{c:'#ffc48a',f:'granny',h:'bun'},Maya:{c:'#ff9fc7',f:'happy',h:'beanie',hc:'#59c8ff'},Priya:{c:'#c9a7ff',f:'happy',h:'beanie',hc:'#ff5d8f'},Dad:{c:'#ffb37a',f:'dad',h:'antlers'},Kai:{c:'#a6e86c',f:'meh',h:'elf'}};
+/* the same jelly beans as on the TV, as inline SVG */
+function bean(n,sz){const b=B[n];const st=`stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
+ const eye=(x,r,pr,dy=0)=>`<circle cx="${x}" cy="40" r="${r}" fill="#fff" ${st}/><circle cx="${x+.6}" cy="${40+dy}" r="${pr}" fill="${INK}"/>`;
+ let f='';
+ if(b.f==='happy')f=eye(24,6,3)+eye(40,6,3)+`<path d="M25 50q7 8 14 0z" fill="#8a1238" ${st}/>`;
+ if(b.f==='granny')f=eye(24,4.5,2.4)+eye(40,4.5,2.4)+`<circle cx="24" cy="40" r="7.5" fill="none" stroke="#c9962a" stroke-width="2.5"/><circle cx="40" cy="40" r="7.5" fill="none" stroke="#c9962a" stroke-width="2.5"/><path d="M26 51q6 5 12 0" fill="none" ${st}/><ellipse cx="16" cy="48" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/><ellipse cx="48" cy="48" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/>`;
+ if(b.f==='dad')f=eye(24,5.5,3)+eye(40,5.5,3)+`<path d="M32 50c-4-3-11-1-12 3 5 2 9 1 12-1 3 2 7 3 12 1-1-4-8-6-12-3z" fill="#7a3f1c" ${st}/><circle cx="32" cy="47" r="3.6" fill="#c8323e" ${st}/>`;
+ if(b.f==='meh')f=eye(24,6,3,1.5)+eye(40,6,3,1.5)+`<path d="M26 53q6-4 12 0M17 31l9 2M47 31l-9 2" fill="none" ${st}/>`;
+ if(b.f==='shock')f=eye(23,7.5,2)+eye(41,7.5,2)+`<ellipse cx="32" cy="54" rx="5" ry="6" fill="#8a1238" ${st}/><path d="M15 28l9 1.5M49 28l-9 1.5" fill="none" ${st}/>`;
+ if(b.f==='smug')f=`<rect x="9" y="33" width="46" height="14" rx="7" fill="${INK}"/>`+eye(24,5,2.4)+eye(40,5,2.4)+`<rect x="17" y="33" width="30" height="4" fill="${INK}"/><path d="M26 54q8 5 14-3" fill="none" ${st}/>`;
+ let h='';
+ if(b.h==='santa')h=`<path d="M12 24c4-14 22-20 34-6l8 4-6 6z" fill="#c8323e" ${st}/><rect x="9" y="21" width="42" height="8" rx="4" fill="#fbf1d8" ${st}/><circle cx="56" cy="22" r="5" fill="#fbf1d8" ${st}/>`;
+ if(b.h==='burglar')h=`<path d="M10 28c0-26 44-26 44 0z" fill="#3a2560" ${st}/><rect x="8" y="24" width="48" height="7" rx="3.5" fill="${INK}"/>`;
+ if(b.h==='bun')h=`<circle cx="32" cy="9" r="8" fill="#e4e0f2" ${st}/><path d="M11 30c0-22 42-22 42 0-12-8-30-8-42 0z" fill="#e4e0f2" ${st}/>`;
+ if(b.h==='beanie')h=`<circle cx="32" cy="7" r="5" fill="#fbf1d8" ${st}/><path d="M10 28c0-24 44-24 44 0z" fill="${b.hc}" ${st}/>`;
+ if(b.h==='antlers')h=`<path d="M22 18l-6-12M18 11l-6 0M42 18l6-12M46 11l6 0" fill="none" stroke="#9a5a30" stroke-width="4.5" stroke-linecap="round"/>`;
+ if(b.h==='elf')h=`<path d="M14 24L34 2l14 22z" fill="#2c8a4a" ${st}/><rect x="10" y="21" width="44" height="7" rx="3.5" fill="#c8323e" ${st}/><circle cx="34" cy="4" r="4" fill="#f6cf6a" ${st}/>`;
+ return `<svg class="bean" width="${sz}" height="${sz*1.1}" viewBox="0 0 64 70"><ellipse cx="32" cy="43" rx="23.5" ry="25.5" fill="${b.c}"/><ellipse cx="32" cy="43" rx="20.5" ry="22.5" fill="none" stroke="rgba(58,26,69,.45)" stroke-width="1.3" stroke-dasharray="3 2.4" stroke-linecap="round"/>${f}${h}</svg>`}
+const FLAME='polygon('+Array.from({length:36},(_,i)=>{const a=i/36*Math.PI*2,r=i%2?43.5:50;return (50+Math.sin(a)*r).toFixed(1)+'% '+(50-Math.cos(a)*r).toFixed(1)+'%'}).join(',')+')';
+const coin=(t,big,hot)=>`<div class="${big?'bigcoin':'coin'}${hot?' hot':''}${t.length>4?' long':''}" style="--c:${G[t].c}">${hot?`<i class="flame" style="clip-path:${FLAME}"></i>`:''}<b>${t}</b></div>`;
+const pips=n=>`<span class="pips">${[0,1,2].map(k=>`<u class="${k<n?'on':''}"></u>`).join('')}</span>`;
+const pct=r=>`<span class="r ${r>=0?'up':'dn'}"><i class="tri ${r>=0?'up':'dn'}"></i>${Math.abs(r)}% 1Y</span>`;
+const hand=(s,fill='#fbf1d8')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M6 13V7.5a1.5 1.5 0 0 1 3 0V12M9 11V5.5a1.5 1.5 0 0 1 3 0V11M12 11V6.5a1.5 1.5 0 0 1 3 0V12M15 12V9a1.5 1.5 0 0 1 3 0v5.5c0 3.6-2.6 6.5-6.2 6.5-2.3 0-3.7-1-5-2.7L4.2 14.6a1.6 1.6 0 0 1 2.4-2.1L8 14" fill="${fill}" stroke="${INK}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const ringS=(n,tot)=>'<svg viewBox="0 0 100 100">'+Array.from({length:tot},(_,i)=>{const a=-Math.PI/2+(i+.5)/tot*2*Math.PI,d=.1,r=39,f=(t)=>(50+r*Math.cos(t)).toFixed(1)+' '+(50+r*Math.sin(t)).toFixed(1);return `<path d="M${f(a-d)}L${f(a+d)}" stroke="${i<n?'#c8323e':'rgba(90,44,18,.28)'}" stroke-width="${i<n?5:3.5}" stroke-linecap="round"/>`}).join('')+'</svg>';
+const head=(n,sub,timer)=>`<div class="top">${bean(n,46)}<div class="who">${n}<i>${sub}</i></div>${timer?`<div class="timer d">${ringS(15,20)}<span>${timer}</span></div>`:'<div class="logo d">STOCKJACK</div>'}</div>`;
+const app=document.getElementById('app');
+
+if(S==='turn'){
+ const rows=['GOOGL','META','AAPL','AMZN','TSLA','NVDA'].map(t=>{const g=G[t];const off=t==='NVDA';
+  return `<div class="g stk ${off?'off':''}">${coin(t)}<div class="info"><div class="tk">${t}${pct(g.r)}</div><div class="ow">${off?'Ben just took it':`${bean(g.o,20)}${g.o==='Rosa'?'Grandma Rosa':g.o} ${pips(g.s)}`}</div></div>
+  <div class="steal">${off?'NO<br>STEAL-BACKS':hand(20)+'STEAL'}</div></div>`}).join('');
+ app.innerHTML=head('Leo','Turn 7 of 10 · your pick','22')+
+ `<h1>Ben yoinked your <em>NVDA!</em></h1><div class="sub">Revenge time. Unwrap a mystery gift or rob somebody else.</div>
+ <div style="margin-top:14px"><button class="btn"><svg width="44" height="44" viewBox="0 0 24 24"><rect x="3.5" y="9.5" width="17" height="11" rx="1.5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="2.5" y="6.5" width="19" height="4" rx="1.2" fill="#fff" stroke="#3a1a45" stroke-width="1.6"/><path d="M12 6.5v14" stroke="#f6cf6a" stroke-width="2.6"/><path d="M12 6.5C10 3 6.5 3.5 7.5 5.6 8.3 7 12 6.5 12 6.5Zm0 0c2-3.5 5.5-3 4.5-.9C15.7 7 12 6.5 12 6.5Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.4"/></svg><span><b>UNWRAP A GIFT</b><small>4 still wrapped · $10 of mystery stock</small></span></button></div>
+ <div class="or">OR STEAL ONE</div><div class="list">${rows}</div>
+ <div class="foot">Every gift is $10 of real stock. 3 steals and a gift locks.<br>Final values lock at the Jan 4 market open. Demo data.</div>`;
+}
+if(S==='hold'){
+ app.innerHTML=head('Ben','Holding · Leo is picking')+
+ `<h1>You've got <em>NVDA.</em> Hide it!</h1><div class="sub">Everybody saw that. Act casual.</div>
+ <div class="stage"><div class="rays"></div>${coin('NVDA',1,1)}<div class="peek">${bean('Ben',92)}</div></div>
+ <div class="meter stk"><div class="slots"><div class="sl">${hand(26)}</div><div class="sl">${hand(26)}</div><div class="sl e">${hand(26,'none')}</div></div><div class="tx"><b>1 STEAL LEFT</b>Stolen 2 of 3 times. Next thief keeps it for good.</div></div>
+ <div class="stat"><div class="stk"><b>$10.00</b><span>GIFT VALUE</span></div><div class="stk"><b class="up"><i class="tri up" style="border-width:8px;border-bottom-width:14px"></i> 38%</b><span>LAST 12 MONTHS</span></div></div>
+ <div class="note"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#3a1a45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Leo can't steal it back this turn. 3 players still to go. If nobody grabs it, it's yours.</span></div>
+ <div class="foot">Watch the TV. Your phone buzzes if someone grabs it.<br>Values lock at the Jan 4 market open. Demo data.</div>`;
+}
+if(S==='claim'){
+ const cf=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#f6cf6a','#c8323e','#2c8a4a','#59c8ff','#fbf1d8','#ff7ab8'][i%6]};animation-duration:${3+(i%5)*.7}s;animation-delay:${-(i%7)*.6}s"></i>`).join('');
+ app.innerHTML=`<div class="confetti">${cf}</div>`+head('Rosa','Game over · 10 of 10 opened')+
+ `<h1>You're taking home <em>AAPL!</em></h1><div class="sub">Nobody dared to steal from Grandma.</div>
+ <div class="stage" style="height:206px"><div class="rays"></div>${coin('AAPL',1)}<div class="peek">${bean('Rosa',88)}</div></div>
+ <div class="tagcard stk">
+  <div class="row"><span>Your gift</span><span>$10.00 of AAPL · 0.041 sh</span></div>
+  <div class="row"><span>From</span><span>Mom (host)</span></div>
+  <div class="row" style="border:none"><span>Fee</span><span>$0.00, paid by host</span></div></div>
+ <div class="ok"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#fbf1d8" stroke="#3a1a45" stroke-width="2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>You can claim in your region</div>
+ <button class="btn gold"><svg width="34" height="34" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8"/><circle cx="8" cy="12" r="1.6" fill="#3a1a45"/><path d="M13 12h8.5M18 12v3.2M21 12v2.4" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round"/></svg><span><b>CLAIM WITH A PASSKEY</b><small>No seed phrase, no gas</small></span></button>
+ <div class="foot">Lands in a wallet you control, on Base. Final value locks at the Jan 4 market open. Unclaimed gifts return to the host after 14 days.<br><b>Not available to US persons.</b> Demo data.</div>`;
+}
+</script>
+</body>
+</html>
