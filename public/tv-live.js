@@ -477,7 +477,8 @@ function render() {
   // YOINK burst sits on the thread arc
   const yo = arc && T > arc.t0 && T < arc.until;
   yoink.classList.toggle('on', !!yo);
-  if (yo) { tv3.lerpVectors(arc.a, arc.end, .3); tv3.y = Math.max(arc.a.y, arc.end.y) + .55; const [yx, yy] = proj(tv3); const c = T - arc.t0, ys = .86 * Math.min(1, W / 1440 + .12) * (c < .85 ? Math.min(1, c / .2) * .6 : c < 1.25 ? 1 + Math.sin((c - .85) / .4 * Math.PI) * .35 : 1 + Math.sin(T * 5) * .03); yoink.style.left = yx + 'px'; yoink.style.top = yy + 'px'; yoink.style.transform = `rotate(-10deg) scale(${ys})`; }
+  if (yo) { tv3.set(-.15, 3.0, 2.1); // between the two stage spots, like the approved mock
+    const [yx, yy] = proj(tv3); const c = T - arc.t0, ys = .86 * Math.min(1, W / 1440 + .12) * (c < .85 ? Math.min(1, c / .2) * .6 : c < 1.25 ? 1 + Math.sin((c - .85) / .4 * Math.PI) * .35 : 1 + Math.sin(T * 5) * .03); yoink.style.left = yx + 'px'; yoink.style.top = yy + 'px'; yoink.style.transform = `rotate(-10deg) scale(${ys})`; }
 }
 const pileTag = mkTag('below', '', 2);
 const orderIdx = id => S ? (S.order && S.order.length ? S.order : S.players.map(p => p.id)).indexOf(id) : 0;
@@ -562,6 +563,7 @@ function Demo(opts = {}) {
       if (m.t === 'addBot') add(NAMES[R.players.length] || 'Bot');
       else if (m.t === 'fillBots') while (R.players.length < (m.n || 8)) add(NAMES[R.players.length]);
       else if (m.t === 'start') { start(); next = clock + turnS; }
+      else if (m.t === 'kick' && R.phase === 'lobby') R.players = R.players.filter(p => p.id !== m.pid);
       else if (m.t === 'speed') turnS = (+m.ms || 2600) <= 1000 ? 1.2 : 2.5;
       else if (m.t === 'again') { fresh(R.players); next = clock + 1; }
       emit();
