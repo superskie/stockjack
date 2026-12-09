@@ -290,10 +290,11 @@ function scrTurn(s,me){
   return `<div class="g stk ${off?'off':''}">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}${pct(g.ret)}</div><div class="ow">${who}</div></div>
   ${off?`<div class="steal">${nsb?'No steal-back<br>this turn':'Locked'}</div>`:`<button class="steal" data-act="steal" data-gift="${g.id}"${pending?' disabled':''} aria-label="Steal ${esc(g.ticker)} from ${esc(ow.name)}">${hand(20)}STEAL</button>`}</div>`}).join('');
  const h1=robbed?`${esc(nm(la.pid))} yoinked your <em>${esc(la.ticker)}!</em>`:`Your <em>turn!</em>`;
- const sub=robbed?'Revenge time. Unwrap a mystery gift or rob somebody else.':opts.length?'Unwrap a mystery gift or steal one you like.':'Nothing to steal yet. Go unwrap a mystery gift!';
+ const can=opts.some(g=>!g.locked&&g.id!==s.noStealBack);
+ const sub=robbed?(can?'Revenge time. Unwrap a mystery gift or rob somebody else.':'Revenge time. Nothing else to rob yet, so unwrap a mystery gift.'):can?'Unwrap a mystery gift or steal one you like.':'Nothing to steal yet. Go unwrap a mystery gift!';
  return head(me,`Turn ${s.round} of ${s.total} · your pick`,true)+`<h1 class="${Date.now()<shakeUntil?'shake':''}">${h1}</h1><div class="sub">${sub}</div>
  ${wrapped.length?`<div style="margin-top:14px"><button class="btn" data-act="unwrap" data-gift="${wrapped[0].id}"${pending?' disabled':''}>${GIFT_SVG(44)}<span><b>UNWRAP A GIFT</b><small>${wrapped.length} still wrapped · ${money(s.host.perGift).replace('.00','')} of mystery stock</small></span></button></div>`:''}
- ${opts.length?`<div class="or">${wrapped.length?'OR STEAL ONE':'STEAL ONE'}</div><div class="list">${rows}</div>`:''}
+ ${opts.length?`<div class="or">${!can?'UP FOR GRABS LATER':wrapped.length?'OR STEAL ONE':'STEAL ONE'}</div><div class="list">${rows}</div>`:''}
  <div class="foot">Every gift is ${money(s.host.perGift).replace('.00','')} of real stock. ${s.maxSteals} steals and a gift locks.<br>Final values lock at the Jan 4 market open. 12-month moves are demo data.</div>`}
 
 function scrHold(s,me,g){
