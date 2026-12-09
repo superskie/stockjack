@@ -23,7 +23,7 @@ const HERO_S = 2.6, SHOCK_S = 2.8;
 function seats(N) {
   const out = [], nL = Math.ceil(N / 2), nR = N - nL, s = N <= 8 ? .95 : N <= 10 ? .88 : .82;
   const wing = (n, sg) => {
-    const span = Math.min(.98, Math.max(0, (n - 1) * .36)), mid = .59;
+    const span = Math.min(.9, Math.max(0, (n - 1) * .34)), mid = .64;
     for (let k = 0; k < n; k++) {
       let u = n <= 1 ? .5 : k / (n - 1); if (sg > 0) u = 1 - u; // left: front -> back, right: back -> front
       const a = mid - span / 2 + u * span, x = sg * 7.2 * Math.cos(a), z = 1.2 - 2.8 * Math.sin(a);
@@ -37,7 +37,7 @@ function seats(N) {
 // finale: everyone lines up along the front of the rug for a family photo, coins up
 function photoSeats(N) {
   const out = [], s = N <= 8 ? .95 : N <= 10 ? .88 : .82, span = Math.min(Math.PI - .6, (N - 1) * .3);
-  for (let i = 0; i < N; i++) { const u = N <= 1 ? .5 : i / (N - 1), a = Math.PI / 2 + span / 2 - u * span, x = 6.0 * Math.cos(a), z = 1.0 + 1.6 * Math.sin(a); out.push({x, z, s, ry: Math.atan2(-x, 16)}); }
+  for (let i = 0; i < N; i++) { const u = N <= 1 ? .5 : i / (N - 1), a = Math.PI / 2 + span / 2 - u * span, x = 6.3 * Math.cos(a), z = 1.5 + .9 * Math.sin(a); out.push({x, z, s, ry: Math.atan2(-x, 16)}); }
   return out;
 }
 
@@ -227,8 +227,11 @@ function showToast(kind, big, small, dur = 3.2) {
   toast.querySelector('.ic').innerHTML = kind === 'steal' ? HAND_SVG : GIFT_SVG;
   const box = toast.querySelector('div:not(.ic)');
   box.innerHTML = `<b>${big}</b><small style="font-family:Nunito">${small}</small>`;
-  const b = box.querySelector('b'), maxW = Math.min(760, getWH()[0] - 560); let fs = 41; b.style.fontSize = fs + 'px';
+  // fit between the turn card (left) and the corner pills (right)
+  const W = getWH()[0], tr = turnEl.offsetParent ? turnEl.getBoundingClientRect().right + 34 : 60, rr = W - 175;
+  const b = box.querySelector('b'), maxW = Math.max(300, rr - tr - 190); let fs = 41; b.style.fontSize = fs + 'px';
   while (b.scrollWidth > maxW && fs > 22) { fs -= 1; b.style.fontSize = fs + 'px'; }
+  const tw = toast.offsetWidth; toast.style.left = Math.round(Math.max(tr + tw / 2, Math.min(rr - tw / 2, W / 2 + 100))) + 'px';
   toastUntil = T + dur;
 }
 const turnEl = $('turn'), timerEl = turnEl.querySelector('.timer');
@@ -275,6 +278,7 @@ function onState(s) {
     coins.forEach(c => { if (!open.has(c.gid)) disposeCoin(c); });
   }
   // events
+  hud(s);
   const evs = s.events || [], maxId = evs.reduce((m, e) => Math.max(m, e.id), 0);
   if (fresh || maxId < lastEv) { lastEv = maxId; fresh = false; pileGifts.forEach(pg => { if (pg.open) pg.popT = -9; }); coins.forEach(c => c.sc = c.sc < .01 ? .01 : c.sc); }
   else evs.filter(e => e.id > lastEv).forEach(e => { lastEv = Math.max(lastEv, e.id); play(e, s); });
@@ -285,6 +289,7 @@ function onState(s) {
 let pend = [];
 function onStateQ(s) { if (X.freeze) pend.push(s); else onState(s); }
 X.flush = () => { const p = pend; pend = []; p.forEach(onState); return p.length; };
+X.stepOne = () => { const s = pend.shift(); if (!s) return null; const ev = s.events.filter(e => e.id > lastEv).map(e => e.type); onState(s); return ev.join(',') || 'state'; };
 X.stepUntil = type => { while (pend.length) { const s = pend.shift(), hit = s.events.some(e => e.id > lastEv && e.type === type); onState(s); if (hit) return true; } return false; };
 function play(e, s) {
   const P = e.pid && beans.get(e.pid);
@@ -442,6 +447,7 @@ function render() {
     else if (atB && g && T < b.smugUntil) html = `<div class="np thief d">${esc(p.name.toUpperCase())} ${pipsH(g.steals)}</div>`;
     else if (g) html = `<div class="np${p.connected === false ? ' away' : ''}">${esc(p.name)} ${pipsH(g.steals)}</div>`;
     else html = `<div class="np${S && S.phase === 'play' ? ' dim' : ''}${p.connected === false ? ' away' : ''}">${esc(p.name)}${p.bot && S && S.phase === 'lobby' ? ' <span class="bt">BOT</span>' : ''}</div>`;
+    b.plate.dy = 4 + (S && S.phase === 'end' && beans.size > 6 && (orderIdx(b.id) % 2) ? 30 : 0);
     setTag(b.plate, b.dying ? '' : html, tv.set(b.pos.x, 0, b.pos.z + .45 * b.s), 'below' + (T - b.born < .5 ? ' pop' : ''));
     // speech / emote bubble above head or coin
     let say = '';
@@ -469,6 +475,7 @@ function render() {
   if (yo) { arcAt(.3, tv3); tv3.y += .75; const [yx, yy] = proj(tv3); const c = T - arc.t0, ys = .86 * Math.min(1, W / 1440 + .12) * (c < .85 ? Math.min(1, c / .2) * .6 : c < 1.25 ? 1 + Math.sin((c - .85) / .4 * Math.PI) * .35 : 1 + Math.sin(T * 5) * .03); yoink.style.left = yx + 'px'; yoink.style.top = yy + 'px'; yoink.style.transform = `rotate(-10deg) scale(${ys})`; }
 }
 const pileTag = mkTag('below', '', 2);
+const orderIdx = id => S ? (S.order && S.order.length ? S.order : S.players.map(p => p.id)).indexOf(id) : 0;
 setMode(update, render);
 
 /* ---------------- networking ---------------- */
