@@ -78,6 +78,91 @@ canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}
 body.cu .hud,body.cu #yoink{display:none!important}
 </style>
 <link rel="stylesheet" href="felt.css">
+<style>
+/* ===== live host screen (tv-live.js). Only active in live mode (body.lv). Reuses the felt kit. ===== */
+.lvx{display:none}
+body.lv .lvx{display:block}
+body.lv #turn,body.lv #pot,body.lv #join,body.lv #lobby,body.lv #hostc,body.lv #how,body.lv #fin{display:none}
+body.lv.ph-play #turn,body.lv.ph-play #pot,body.lv.ph-play #join,body.lv.ph-end #pot,body.lv.ph-end #join{display:flex}
+body.lv.ph-play #turn{display:block}
+body.lv.ph-lobby #lobby,body.lv.ph-lobby #hostc,body.lv.ph-lobby #how,body.lv.ph-end #fin{display:block}
+body.lv.ph-lobby #lobby{display:flex}
+body.lv #toast{opacity:0;transform:translateX(-50%) translateY(-150%) rotate(-1.2deg);transition:transform .45s cubic-bezier(.3,1.5,.5,1),opacity .25s;pointer-events:none;max-width:calc(100vw - 120px)}
+body.lv #toast.show{opacity:1;transform:translateX(-50%) rotate(-1.2deg)}
+body.lv #toast b{white-space:nowrap}
+#toast.unw{--edge:#1c5c30;background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.2),rgba(255,255,255,0) 60%),var(--pine)}
+#toast.unw .tail{background:var(--fzl),var(--fzd),#1f6a38}
+#toast.unw b{text-shadow:0 1px 0 #fff,0 2.5px 0 #0f4220,0 4px 4px rgba(4,30,12,.45)}
+#toast.unw b em{text-shadow:0 1px 0 #fff2c0,0 2.5px 0 #0f4220,0 4px 4px rgba(4,30,12,.45)}
+#toast.unw small{text-shadow:0 1.5px 0 rgba(10,50,20,.7);color:#eaffe0}
+body.lv #yoink{display:none}body.lv #yoink.on{display:grid}
+.felt.hud{position:fixed}
+/* lobby join card */
+#lobby{left:50%;top:22px;transform:translateX(-50%) rotate(-1deg);gap:26px;align-items:center;padding:20px 40px 20px 20px;--base:var(--honey);--thread:#fff3cf;--edge:#b9792a;
+ background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.22),rgba(255,255,255,0) 60%),var(--honey)}
+#lobby .cotton{padding:16px;flex:none;transform:rotate(1.5deg)}
+#lobby canvas{display:block;width:214px;height:214px;image-rendering:pixelated;mix-blend-mode:multiply}
+#lobby .k{font-size:16px;letter-spacing:.1em;font-weight:900;color:#5a2c12}
+#lobby .code{font-size:104px;letter-spacing:.08em;line-height:.95;margin:4px 0 6px;color:var(--aub);text-shadow:0 1px 0 #ffe9b0,0 3px 0 #ffe9b0,0 6px 5px rgba(90,40,0,.3)}
+#lobby .u{font-size:21px;font-weight:900;color:#5a2c12}
+#lobby .cnt{margin-top:12px;font-size:17px;font-weight:900;color:#fff3dc;display:inline-block;padding:6px 15px;border-radius:12px 14px 11px 15px;background:var(--fzl),var(--fzd),var(--plum);outline:1.5px dashed rgba(246,207,106,.75);outline-offset:-4px;box-shadow:0 3px 6px rgba(20,4,30,.4)}
+/* host controls */
+#hostc{left:50%;bottom:22px;transform:translateX(-50%);text-align:center}
+#hostc .row{display:flex;gap:18px;justify-content:center;align-items:flex-end}
+.tvb{display:inline-flex;align-items:center;justify-content:center;gap:10px;width:auto;min-height:62px;padding:0 30px;font-size:23px;white-space:nowrap;border:0;position:relative;cursor:pointer;
+ font-family:var(--ff);font-weight:700;letter-spacing:.02em;color:#fff6e4;border-radius:24px 20px 26px 22px/22px 26px 20px 24px;
+ background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 100% at 50% 0,rgba(255,255,255,.28),rgba(255,255,255,0) 62%),var(--red);
+ box-shadow:inset 0 3px 4px rgba(255,255,255,.45),inset 0 -8px 10px rgba(60,4,20,.32),0 0 1.5px 1px #8f1c28,0 6px 0 #8f1c28,0 8px 2px rgba(20,4,30,.5),0 16px 20px rgba(20,4,30,.45);transition:transform .08s,box-shadow .08s;text-shadow:0 2px 0 #7c1420}
+.tvb::after{content:"";position:absolute;inset:6px;border:2.5px dashed #ffe2a6;border-radius:19px 15px 21px 17px/17px 21px 15px 19px;pointer-events:none}
+.tvb:active{transform:translateY(5px);box-shadow:inset 0 3px 6px rgba(60,4,20,.35),0 0 1.5px 1px #8f1c28,0 1px 0 #8f1c28,0 4px 6px rgba(20,4,30,.5)}
+.tvb.gold{color:var(--ink);text-shadow:0 1px 0 rgba(255,255,255,.5);background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 100% at 50% 0,rgba(255,255,255,.3),rgba(255,255,255,0) 62%),var(--honey);
+ box-shadow:inset 0 3px 4px rgba(255,255,255,.5),inset 0 -8px 10px rgba(120,60,0,.28),0 0 1.5px 1px #b9792a,0 6px 0 #b06f1c,0 8px 2px rgba(20,4,30,.5),0 16px 20px rgba(20,4,30,.45)}
+.tvb.gold::after{border-color:#fff3cf}
+.tvb.big{min-height:76px;font-size:30px;padding:0 40px}
+.tvb:disabled{cursor:not-allowed;filter:saturate(.35) brightness(.85);transform:none}
+.tvb:focus-visible{outline:3px dashed var(--gold);outline-offset:5px}
+#hostc .hint{display:inline-block;margin-top:14px;font-size:15px;font-weight:900;color:#ffe9b8;padding:4px 14px;border-radius:99px;background:var(--fzl),rgba(42,18,51,.8);outline:1.5px dashed rgba(246,207,106,.6);outline-offset:-3px}
+#hostc .potl{display:inline-block;margin-bottom:16px;font-size:18px;font-weight:900;padding:8px 20px}
+#hostc .potl b{font-family:var(--ff);font-weight:700;color:var(--pine);font-size:22px}
+/* how it works note */
+#how{left:24px;top:24px;width:300px;padding:16px 20px 16px;transform:rotate(1.4deg);font-size:15px;line-height:1.3}
+#how h3{font-family:var(--ff);font-weight:700;font-size:22px;color:var(--gold);margin-bottom:6px;text-shadow:0 2px 0 rgba(20,4,30,.5)}
+#how ol{list-style:none;counter-reset:h}
+#how li{counter-increment:h;position:relative;padding-left:30px;margin:6px 0;color:#fff3dc}
+#how li::before{content:counter(h);position:absolute;left:0;top:-1px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-family:var(--ff);font-size:14px;color:var(--ink);background:var(--fzl),var(--honey);box-shadow:0 2px 3px rgba(20,4,30,.4)}
+/* corner pills */
+#spd{right:16px;top:44px;font-family:"Nunito";font-size:12.5px;font-weight:900;color:#ffe9b8;padding:4px 12px;border:0;border-radius:99px;cursor:pointer;background:var(--fzl),var(--plum);outline:1.5px dashed rgba(246,207,106,.7);outline-offset:-3px;box-shadow:0 2px 4px rgba(20,4,30,.5)}
+#spd.fast{background:var(--fzl),var(--red);color:#fff3dc}
+#conn{left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;font-weight:900;color:#fff3dc;padding:6px 16px;border-radius:99px;background:var(--fzl),var(--fzd),var(--red);outline:1.5px dashed #ffe2a6;outline-offset:-4px;box-shadow:0 3px 6px rgba(20,4,30,.5);opacity:0;transition:opacity .3s;pointer-events:none}
+#conn.on{opacity:1}
+/* finale card */
+#fin{left:50%;top:20px;transform:translateX(-50%) rotate(-.8deg);width:min(760px,calc(100vw - 120px));padding:22px 34px 26px;text-align:center}
+#fin h2{font-family:var(--ff);font-weight:700;font-size:46px;line-height:1.05;color:var(--red);text-shadow:0 1px 0 rgba(255,255,255,.7),0 3px 0 #8f1c28,0 5px 5px rgba(90,20,30,.3)}
+#fin .lst{display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;margin:16px 6px 12px;text-align:left}
+#fin .it{display:flex;align-items:center;gap:10px;font-size:17px;padding:3px 0;border-bottom:2px dashed #d3b98f}
+#fin .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#fin .it .tk{font-family:var(--ff);font-weight:700;font-size:18px}
+#fin .it .mv{font-size:15px;min-width:58px;text-align:right}
+#fin .ln{font-size:17px;color:var(--ink);margin-top:4px}
+#fin .ln.m{color:var(--muted);font-size:14.5px}
+#fin .tvb{margin-top:16px}
+#fin .dm{display:inline-block;margin-left:8px;font-size:12px;color:#ffe9b8;padding:2px 10px;border-radius:99px;background:var(--fzl),var(--plum);vertical-align:middle}
+.mc{width:34px;height:34px;flex:none;border-radius:50%;position:relative;display:grid;place-items:center;font-family:var(--ff);font-weight:700;font-size:9.5px;color:#fffaf0;letter-spacing:.01em;
+ background:var(--fzl),var(--fzd),radial-gradient(circle,rgba(20,4,30,0) 52%,rgba(20,4,30,.3) 100%),var(--c);box-shadow:inset 0 2px 2px rgba(255,255,255,.28),inset 0 -3px 4px rgba(20,4,30,.32),0 0 1.5px 1px rgba(60,20,40,.55),0 2px 4px rgba(20,4,30,.45)}
+.mc::before{content:"";position:absolute;inset:1px;border-radius:50%;background:repeating-conic-gradient(from 4deg,#f8d680 0 6deg,#cf9632 6deg 12deg);-webkit-mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3.5px));mask:radial-gradient(closest-side,transparent calc(100% - 4px),#000 calc(100% - 3.5px))}
+.mc b{position:relative;text-shadow:0 0 1.5px rgba(20,4,30,.9),0 1px 0 rgba(20,4,30,.75)}
+/* live tags */
+.tag .lk{display:inline-flex;gap:5px;align-items:center;width:max-content;margin:5px auto 0;font-size:12.5px;font-weight:900;letter-spacing:.06em;color:#fff3dc;padding:3px 11px;border-radius:99px;background:var(--fzl),var(--fzd),var(--pine);outline:1.5px dashed var(--gold);outline-offset:-3px;box-shadow:0 3px 5px rgba(20,4,30,.5)}
+.tag .lk svg{display:block}
+.tag .col{display:flex;flex-direction:column;align-items:center}
+.np .bt{font-size:11px;opacity:.7;letter-spacing:.05em}
+.np.away{opacity:.6}
+.bubble.emo{font-size:16px;padding:7px 14px 8px;outline-color:var(--honey)}
+.bubble.emo.boo{outline-color:var(--red)}.bubble.emo.love{outline-color:var(--pink)}
+.tag.pop{animation:pop .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{from{scale:.2;opacity:0}to{scale:1;opacity:1}}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
 <body>
@@ -107,6 +192,21 @@ body.cu .hud,body.cu #yoink{display:none!important}
   <div><div class="k">GRAB YOUR PHONE</div><div class="code d">JX4K</div><div class="u">stockjack.xyz</div></div>
 </div>
 <div id="demo" class="hud">demo data</div>
+
+<!-- live host screen pieces (hidden in ?mock=1) -->
+<div id="lobby" class="hud felt lvx">
+  <div class="cotton"><canvas id="qrbig" width="64" height="64"></canvas></div>
+  <div><div class="k">GRAB YOUR PHONE AND SCAN</div><div class="code d" id="lcode">....</div><div class="u" id="lurl"></div><div class="cnt" id="lcnt">Scan the QR to join. Grab the whole family.</div></div>
+</div>
+<div id="hostc" class="hud lvx">
+  <div class="potl stk" id="lpot">$10 per gift x 0 players = $0 pot, testnet demo</div>
+  <div class="row"><button class="tvb gold" id="bAdd">Add a bot</button><button class="tvb gold" id="bFill">Fill with bots</button><button class="tvb big" id="bStart" disabled>Start the swap</button></div>
+  <div class="hint" id="lhint">Need at least 3 players to start</div>
+</div>
+<div id="how" class="hud felt f-plum lvx"><h3>How it works</h3><ol><li>Scan the code and pick a name.</li><li>On your turn, unwrap a mystery stock or steal one.</li><li>Three steals lock a gift. Everyone leaves a stockholder.</li></ol></div>
+<div id="fin" class="hud stk lvx"><h2>Everyone's a stockholder!</h2><div class="lst" id="flst"></div><div class="ln">Claim your stock on your phone</div><div class="ln m">Final values lock at the Jan 4 market open <span class="dm">demo data</span></div><button class="tvb big" id="bAgain">Play again</button></div>
+<button id="spd" class="hud lvx" title="Bot think time">Bots: normal speed</button>
+<div id="conn" class="hud lvx">Connecting</div>
 <div id="yoink" class="d" style="--star:polygon(50.0% 0.0%,58.7% 12.0%,71.7% 5.0%,72.4% 21.9%,89.1% 18.8%,85.1% 33.1%,98.7% 38.9%,86.0% 50.0%,98.7% 61.1%,85.1% 66.9%,89.1% 81.2%,72.4% 78.1%,71.7% 95.0%,58.7% 88.0%,50.0% 100.0%,42.0% 85.1%,28.3% 95.0%,25.7% 80.5%,10.9% 81.2%,17.6% 65.6%,1.3% 61.1%,11.0% 50.0%,1.3% 38.9%,17.6% 34.4%,10.9% 18.8%,25.7% 19.5%,28.3% 5.0%,42.0% 14.9%)"><i class="y1"></i><i class="y2"></i><svg viewBox="0 0 100 100" preserveAspectRatio="none"><polygon points="50.0,13.0 56.4,21.9 66.1,16.7 66.6,29.2 78.9,26.9 76.0,37.5 86.1,41.8 76.6,50.0 86.1,58.2 76.0,62.5 78.9,73.1 66.6,70.8 66.1,83.3 56.4,78.1 50.0,87.0 44.1,76.0 33.9,83.3 32.0,72.6 21.1,73.1 26.0,61.6 13.9,58.2 21.1,50.0 13.9,41.8 26.0,38.4 21.1,26.9 32.0,27.4 33.9,16.7 44.1,24.0" fill="none" stroke="#fff3cf" stroke-width="2.2" stroke-dasharray="7 5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><span>YOINK!</span></div>
 
 <script type="module">
@@ -118,7 +218,7 @@ import {OutputPass} from 'three/addons/postprocessing/OutputPass.js';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
 
-const Q=new URLSearchParams(location.search), PAUSED=Q.has('paused'),LOWFX=Q.has('lowfx'),CU=Q.has('cu');if(CU)document.body.classList.add('cu');
+const Q=new URLSearchParams(location.search), PAUSED=Q.has('paused'),LOWFX=Q.has('lowfx'),CU=Q.has('cu'),MOCK=Q.has('mock');if(CU)document.body.classList.add('cu');if(!MOCK)document.body.classList.add('lv');
 await Promise.race([Promise.all([document.fonts.load('80px "Titan One"','NVDA STOCKJACK'),document.fonts.load('900 16px "Nunito"'),document.fonts.load('700 30px "Fredoka"','YOINK')]),new Promise(r=>setTimeout(r,4000))]).catch(()=>{});
 
 /* ---------- game state (server-owned later) ---------- */
@@ -139,8 +239,8 @@ const PLAYERS=[
  {n:'Leo',c:'#7fd3ff',sw:'#ff3d57',hat:'santa',f:'shock',now:1},
  {n:'Ben',c:'#8ff0d8',sw:'stripes',hat:'burglar',f:'smug',t:'NVDA'}];
 
-/* ---------- fake QR (placeholder pattern) ---------- */
-{const q=document.getElementById('qr').getContext('2d');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+/* ---------- fake QR (placeholder pattern, staged mock only) ---------- */
+if(MOCK){const q=document.getElementById('qr').getContext('2d');let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
  q.fillStyle='#fff';q.fillRect(0,0,29,29);q.fillStyle=INK;
  for(let y=0;y<29;y++)for(let x=0;x<29;x++)if(r()<.47)q.fillRect(x,y,1,1);
  const f=(x,y)=>{q.fillStyle='#fff';q.fillRect(x-1,y-1,9,9);q.fillStyle=INK;q.fillRect(x,y,7,7);q.fillStyle='#fff';q.fillRect(x+1,y+1,5,5);q.fillStyle=INK;q.fillRect(x+2,y+2,3,3)};
@@ -409,7 +509,7 @@ const gv=new THREE.Vector3();const glBase=[];let gl;
 
 /* ---------- the wrapped pile (4 mystery gifts) ---------- */
 const wrapTex=(a,b,k)=>ctex(128,128,(g,w,h)=>{g.fillStyle=a;g.fillRect(0,0,w,h);g.fillStyle=b;if(k%3==0){for(let i=-w;i<w*2;i+=32){g.save();g.translate(i,0);g.rotate(.5);g.fillRect(0,-20,12,h*2);g.restore()}}else if(k%3==1){for(let y=12;y<h;y+=32)for(let x=(y/32%2|0)*16+10;x<w;x+=32){g.beginPath();g.arc(x,y,7,0,7);g.fill()}}else{for(let y=0;y<h;y+=32){g.fillRect(0,y,w,9)}}fz(g,w,h,600,.09)});
-const PILEZ=-2.3;const pile=[];[[-1.15,-.2,1.0,.85],[.0,.05,.85,.7],[1.1,-.25,1.05,1.0],[.45,-.95,.9,1.25]].forEach(([x,z,s,h],i)=>{const gr=new THREE.Group();gr.position.set(x,gy(x,PILEZ+z),PILEZ+z);BLOB.push([x,PILEZ+z,s*.8]);gr.rotation.y=(rnd()-.5)*.7;scene.add(gr);
+const PILEZ=-2.3;const pile=[];let modeUpdate=()=>{},modeRender=()=>{};if(MOCK)[[-1.15,-.2,1.0,.85],[.0,.05,.85,.7],[1.1,-.25,1.05,1.0],[.45,-.95,.9,1.25]].forEach(([x,z,s,h],i)=>{const gr=new THREE.Group();gr.position.set(x,gy(x,PILEZ+z),PILEZ+z);BLOB.push([x,PILEZ+z,s*.8]);gr.rotation.y=(rnd()-.5)*.7;scene.add(gr);
  const [a,b]=WRAPS[i];const boxM=toon(0xffffff,{map:wrapTex(a,b,i)}),ribM=toon(i==1?0xd9344a:new THREE.Color(b).getHex());
  const box=ink(M(new RoundedBoxGeometry(s,h,s,3,.11),boxM),1.04);box.position.y=h/2;gr.add(box);
  const r1=M(new THREE.BoxGeometry(s*1.1,h+.2,.16),ribM);r1.position.y=h/2+.08;r1.userData.nc=1;gr.add(r1);
@@ -455,10 +555,14 @@ function makeBean(p,x,z,s,ry,pose){const b=new THREE.Group();b.position.set(x,gy
  const hd=M(mergeGeometries([HAND.clone().translate(-hp[0],0,0),HAND.clone().translate(hp[0],0,0)]),hm);hd.userData.nc=1;hd.position.set(0,hp[1],hp[2]);b.add(hd);const hands=[hd];
  hat(p,b);beans[p.n]={p,b,s,body,hands,ph:rnd()*6,base:hp[1],y0:b.position.y};return b}
 const arcX=[-7.3,-6.3,-5.1,-4.0,3.7,4.8,5.9,7.0];
+let LEO,BEN;
+if(MOCK){
 PLAYERS.slice(0,8).forEach((p,i)=>{const x=arcX[i],z=-1.2+(Math.abs(x)-3.7)*.4;makeBean(p,x,z,.95,Math.atan2(-x,16)*1.0,p.t?'hold':'idle')});
 makeBean(PLAYERS[8],-1.65,2.15,1.18,.5,'shock');
 makeBean(PLAYERS[9],1.6,2.0,1.32,-.12,'grab');
-const LEO=beans.Leo,BEN=beans.Ben;
+LEO=beans.Leo;BEN=beans.Ben;
+}
+
 
 /* ---------- coins ---------- */
 // v6: coins are embroidered felt patches. One canvas pass draws the colour, a second (bump=1) the thread relief.
@@ -485,6 +589,12 @@ function mulberry(a){return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1
 const COING=new THREE.LatheGeometry([[0,-.06],[.4,-.058],[.49,-.04],[.515,-.008],[.505,.025],[.46,.058],[.37,.082],[.2,.097],[0,.102]].map(p=>new THREE.Vector2(p[0],p[1])),56);COING.rotateX(Math.PI/2);
 {const ps=COING.attributes.position,uv=COING.attributes.uv;for(let i=0;i<ps.count;i++)uv.setXY(i,ps.getX(i)/1.03+.5,ps.getY(i)/1.03+.5)}
 const zig=(n,r1,r2)=>{const sh=new THREE.Shape();for(let i=0;i<n*2;i++){const a=i/(n*2)*Math.PI*2+Math.PI/2,rr=i%2?r2:r1;i?sh.lineTo(Math.cos(a)*rr,Math.sin(a)*rr):sh.moveTo(Math.cos(a)*rr,Math.sin(a)*rr)}return new THREE.ExtrudeGeometry(sh,{depth:.04,bevelEnabled:true,bevelSize:.025,bevelThickness:.02,bevelSegments:2})};
+/* ---------- shared: tags anchored to the room, rings, yoink ---------- */
+const ringT=(c1,c2,dash)=>ctex(256,256,(g,w)=>{const c=w/2;g.fillStyle=c2;g.beginPath();g.arc(c,c,c-22,0,7);g.fill();g.strokeStyle=c1;g.lineWidth=16;if(dash)g.setLineDash([34,22]);g.beginPath();g.arc(c,c,c-14,0,7);g.stroke()});
+const tags=[];const mk=(cls,html,get,dy=0)=>{const el=document.createElement('div');el.className='tag '+cls;el.innerHTML=html;document.body.appendChild(el);tags.push({el,get,dy});return el};
+const pipsH=n=>`<span class="pips">${[0,1,2].map(k=>`<u class="${k<n?'on':''}"></u>`).join('')}</span>`;
+const yoink=document.getElementById('yoink');const yv=new THREE.Vector3();
+if(MOCK){
 const coins=[];
 PLAYERS.filter(p=>p.t).forEach((p,i)=>{const g=GIFTS[p.t],bn=beans[p.n];const ct=coinTex(p.t,g),bt=coinTex(p.t,g,1);
  const coin=M(COING,new THREE.MeshPhysicalMaterial({map:ct,bumpMap:bt,bumpScale:BUMPK,roughness:.96,metalness:0,sheen:1,sheenRoughness:.55,sheenColor:new THREE.Color(g.col).lerp(WHITE,.35).multiplyScalar(.6),emissive:0xffffff,emissiveMap:ct,emissiveIntensity:.34}));coin.userData.nc=1;
@@ -497,7 +607,6 @@ const HOT=coins.find(c=>c.g.hot);
 
 /* ---------- steal stage: spotlight, floor rings, dotted flight path ---------- */
 const cone=M(new THREE.CylinderGeometry(.25,1.7,7.5,28,1,true),basic(0xffe9a0,{transparent:true,opacity:.04,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));cone.position.set(BEN.b.position.x,3.75,BEN.b.position.z);scene.add(cone);
-const ringT=(c1,c2,dash)=>ctex(256,256,(g,w)=>{const c=w/2;g.fillStyle=c2;g.beginPath();g.arc(c,c,c-22,0,7);g.fill();g.strokeStyle=c1;g.lineWidth=16;if(dash)g.setLineDash([34,22]);g.beginPath();g.arc(c,c,c-14,0,7);g.stroke()});
 const ringB=M(new THREE.CircleGeometry(1.25,40),basic(0xffffff,{map:ringT('#ff3d57','rgba(255,233,160,.3)'),transparent:true,depthWrite:false}));ringB.rotation.x=-Math.PI/2;ringB.position.set(BEN.b.position.x,.225,BEN.b.position.z);scene.add(ringB);
 const ringL=M(new THREE.CircleGeometry(1.05,40),basic(0xffffff,{map:ringT('#ffd23f','rgba(255,210,63,.25)',1),transparent:true,depthWrite:false}));ringL.rotation.x=-Math.PI/2;ringL.position.set(LEO.b.position.x,.23,LEO.b.position.z);scene.add(ringL);
 const A=new THREE.Vector3(LEO.b.position.x+.25,1.25,LEO.b.position.z+.35);
@@ -508,8 +617,6 @@ function setTrail(upto){for(let i=0;i<ND;i++){const u=.06+i*.04;arcAt(u,tv);arcA
 dummy.scale.setScalar(1);
 
 /* ---------- HTML tags anchored to the room ---------- */
-const tags=[];const mk=(cls,html,get,dy=0)=>{const el=document.createElement('div');el.className='tag '+cls;el.innerHTML=html;document.body.appendChild(el);tags.push({el,get,dy});return el};
-const pipsH=n=>`<span class="pips">${[0,1,2].map(k=>`<u class="${k<n?'on':''}"></u>`).join('')}</span>`;
 coins.forEach(c=>{const g=c.g,up=g.ret>=0;
  if(g.hot)mk('',`<div class="hot d">${c.p.t}<span class="${up?'up':'dn'}"><i class="tri ${up?'up':'dn'}"></i> ${Math.abs(g.ret)}%</span></div><span class="left1">1 STEAL LEFT</span>`,v=>v.copy(c.piv.position).setY(c.piv.position.y+.5*c.sc+.12));
  else mk('',`<div class="pct ${up?'up':'dn'}"><i class="tri ${up?'up':'dn'}"></i>${Math.abs(g.ret)}%</div>`,v=>v.copy(c.piv.position).setY(c.piv.position.y+.58))});
@@ -519,7 +626,17 @@ PLAYERS.forEach(p=>{const bn=beans[p.n],g=p.t&&GIFTS[p.t];
  mk('below',`<div class="${cls}">${txt}</div>`,v=>v.set(bn.b.position.x,0,bn.b.position.z+.45*bn.s),4)});
 mk('',`<div class="bubble">Hey! That was mine!</div>`,v=>v.set(LEO.b.position.x-.05,2.05*LEO.s,LEO.b.position.z),-8);
 mk('below',`<div class="pile d">4 STILL WRAPPED</div>`,v=>v.set(0,0,PILEZ+.75),2);
-const yoink=document.getElementById('yoink');const yv=new THREE.Vector3();
+ modeUpdate=dt=>{
+ const c=T%12,fly=c<.9?ease(c/.9):1;
+ for(const n in beans){const b=beans[n];const sq=Math.sin(T*2.4+b.ph)*.025;b.body.scale.set(1-sq*.6,1.3*(1+sq),.92);b.hands.forEach((h,i)=>h.position.y=b.base+Math.sin(T*2.4+b.ph+i)*.03)}
+ LEO.b.position.y=LEO.y0+(c>.9&&c<1.5?Math.sin((c-.9)/.6*Math.PI)*.55:0);LEO.b.rotation.z=Math.sin(T*9)*(c>.9&&c<2.2?.06:.015);
+ BEN.b.position.y=BEN.y0+Math.abs(Math.sin(T*3.2))*.1;BEN.b.rotation.z=Math.sin(T*3.2)*.05;
+ coins.forEach(q=>{if(q===HOT){arcAt(fly,q.piv.position);q.piv.position.y+=(BEN.b.position.y-BEN.y0)*fly;q.coin.rotation.y=Math.sin(T*1.3)*.25+(1-fly)*10}else{q.piv.position.y=q.home.y+Math.sin(T*1.8+q.ph)*.05;q.coin.rotation.y=Math.sin(T*1.1+q.ph)*.22}});
+ setTrail(fly>=1?1:fly);yScale=c<.85?0:c<1.25?1+Math.sin((c-.85)/.4*Math.PI)*.35:1+Math.sin(T*5)*.03;
+ pile.forEach(p=>{const s=Math.max(0,Math.sin(T*1.6+p.ph))**6*.08;p.gr.scale.set(1-s*.5,1+s,1-s*.5)});
+ ringL.rotation.z=T*.5;cone.material.opacity=.04+Math.sin(T*2)*.008;};
+ modeRender=()=>{arcAt(.3,yv);yv.y+=.75;const [yx,yy]=proj(yv);const ys=.86*Math.min(1,W/1440+.12)*yScale;yoink.style.left=yx+'px';yoink.style.top=yy+'px';yoink.style.transform=`rotate(-10deg) scale(${ys})`};
+}
 
 /* ---------- camera / resize ---------- */
 const look=CU?new THREE.Vector3(.1,1.5,1.8):new THREE.Vector3(0,1.9,-1),camBase=CU?new THREE.Vector3(.1,4.2,10.2):new THREE.Vector3(0,6.2,15);let T=0,W=1,H=1,camK=1;
@@ -530,15 +647,7 @@ let yScale=1;const tc=new THREE.Color();
 function update(dt){T+=dt;
  const k=Math.max(1,1.674/cam.aspect),a=Math.sin(T*.15)*.035;camK=k*(CU?.53:1);
  cp.copy(camBase).sub(look).multiplyScalar(k);cam.position.set(look.x+Math.sin(a)*cp.z,look.y+cp.y+Math.sin(T*.2)*.08,look.z+Math.cos(a)*cp.z);cam.lookAt(look);
- // the steal replays every 12 s: coin flies from Leo to Ben
- const c=T%12,fly=c<.9?ease(c/.9):1;
- for(const n in beans){const b=beans[n];const sq=Math.sin(T*2.4+b.ph)*.025;b.body.scale.set(1-sq*.6,1.3*(1+sq),.92);b.hands.forEach((h,i)=>h.position.y=b.base+Math.sin(T*2.4+b.ph+i)*.03)}
- LEO.b.position.y=LEO.y0+(c>.9&&c<1.5?Math.sin((c-.9)/.6*Math.PI)*.55:0);LEO.b.rotation.z=Math.sin(T*9)*(c>.9&&c<2.2?.06:.015);
- BEN.b.position.y=BEN.y0+Math.abs(Math.sin(T*3.2))*.1;BEN.b.rotation.z=Math.sin(T*3.2)*.05;
- coins.forEach(q=>{if(q===HOT){arcAt(fly,q.piv.position);q.piv.position.y+=(BEN.b.position.y-BEN.y0)*fly;q.coin.rotation.y=Math.sin(T*1.3)*.25+(1-fly)*10}else{q.piv.position.y=q.home.y+Math.sin(T*1.8+q.ph)*.05;q.coin.rotation.y=Math.sin(T*1.1+q.ph)*.22}});
- setTrail(fly>=1?1:fly);yScale=c<.85?0:c<1.25?1+Math.sin((c-.85)/.4*Math.PI)*.35:1+Math.sin(T*5)*.03;
- pile.forEach(p=>{const s=Math.max(0,Math.sin(T*1.6+p.ph))**6*.08;p.gr.scale.set(1-s*.5,1+s,1-s*.5)});
- ringL.rotation.z=T*.5;cone.material.opacity=.04+Math.sin(T*2)*.008;
+ modeUpdate(dt);
  flames.forEach((f,i)=>{const s=1+Math.sin(T*13+i*2)*.12+Math.sin(T*7.3+i)*.08;f.scale.set(1,s,1)});fireS.intensity=19+Math.sin(T*9)*1.3+Math.sin(T*15)*.6;fireL.intensity=9+Math.sin(T*11)*1.1+Math.sin(T*17)*.7;fglow.material.opacity=.22+Math.sin(T*11)*.04;
  for(let i=0;i<NL;i++){const kk=.6+.4*Math.max(0,Math.sin(T*2.2+i*1.7));fl.setColorAt(i,tc.copy(flBase[i]).multiplyScalar(kk*1.6))}fl.instanceColor.needsUpdate=true;
  for(let i=0;i<glBase.length;i++){gl.setColorAt(i,tc.copy(glBase[i]).multiplyScalar(.7+.3*Math.sin(T*1.7+i*2.1)))}gl.instanceColor.needsUpdate=true;
@@ -548,13 +657,15 @@ function update(dt){T+=dt;
 const proj=p=>{p.project(cam);return [(p.x*.5+.5)*W,(-p.y*.5+.5)*H]};
 function render(){renderer.info.reset();aoPass.uniforms.ks.value=camK;renderer.setRenderTarget(sceneRT);renderer.render(scene,cam);renderer.setRenderTarget(null);composer.render();window.__x.calls=renderer.info.render.calls;
  tags.forEach(({el,get,dy})=>{const [x,y]=proj(get(v));const hw=el.offsetWidth/2*(W<=1200?.74:1)+6;el.style.left=Math.max(hw,Math.min(W-hw,x))+'px';el.style.top=(y+dy)+'px'});
- arcAt(.3,yv);yv.y+=.75;const [yx,yy]=proj(yv);const ys=.86*Math.min(1,W/1440+.12)*yScale;yoink.style.left=yx+'px';yoink.style.top=yy+'px';yoink.style.transform=`rotate(-10deg) scale(${ys})`}
+ modeRender()}
 // blob contact shadows under every bean and gift (1 instanced mesh), then shadow flags for the whole set
 {const bi=new THREE.InstancedMesh(new THREE.PlaneGeometry(1,1),basic(0x14041e,{map:dot,transparent:true,opacity:.62,depthWrite:false}),BLOB.length);BLOB.forEach(([x,z,r],i)=>{dummy.position.set(x,gy(x,z)+.014,z);dummy.rotation.set(-Math.PI/2,0,0);dummy.scale.set(r*2.7,r*2.2,1);dummy.updateMatrix();bi.setMatrixAt(i,dummy.matrix)});scene.add(bi);dummy.rotation.set(0,0,0);dummy.scale.setScalar(1)}
 scene.traverse(o=>{if(!o.isMesh)return;const m=Array.isArray(o.material)?o.material[0]:o.material,lit=!m.isMeshBasicMaterial;o.receiveShadow=lit;let big=!!o.userData.cs;if(!o.isInstancedMesh&&!o.userData.nc){if(!o.geometry.boundingSphere)o.geometry.computeBoundingSphere();o.getWorldScale(v);big=o.geometry.boundingSphere.radius*Math.max(v.x,v.y,v.z)>.55}o.castShadow=lit&&big&&!o.userData.nc&&!m.transparent});
 let last=performance.now();
-function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;update(dt);render();requestAnimationFrame(loop)}
+// __x.hold=true freezes the loop (headless screenshots step it with __x.sim instead)
+function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!window.__x.hold){update(dt);render()}requestAnimationFrame(loop)}
 window.__x={scene,renderer,sim(s=1){for(let i=0;i<s*60;i++)update(1/60);render()},render,calls:0};
+if(!MOCK){const L=await import('./tv-live.js');L.init({THREE,scene,cam,renderer,X:window.__x,felt,basic,ctex,M,dot,gy,fz,beanTex,hat,coinTex,BUMPK,COING,zig,mergeGeometries,RoundedBoxGeometry,WHITE,HAND,BODY,stageL,PILEZ,ringT,pipsH,yoink,proj,rnd,mulberry,INK,getT:()=>T,getWH:()=>[W,H],setMode:(u,r)=>{modeUpdate=u;modeRender=r},PAUSED,Q})}
 if(PAUSED){update(1/60);update(3);render();document.body.classList.add('live')}else requestAnimationFrame(loop);
 </script>
 </body>
