@@ -20,15 +20,15 @@ let fails = 0; const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ')
 
 const tv = await open('role=tv'); await until(() => tv.hello);
 const code = tv.hello.code;
-const leo = await open(`role=phone&code=${code}&name=Leo`), sam = await open(`role=phone&code=${code}&name=Sam&us=1`);
-await until(() => leo.hello && sam.hello);
+const leo = await open(`role=phone&code=${code}&name=Leo`), sam = await open(`role=phone&code=${code}&name=Sam&us=1`), maya = await open(`role=phone&code=${code}&name=Maya`);
+await until(() => leo.hello && sam.hello && maya.hello);
 tv.ws.send(JSON.stringify({ t: 'speed', ms: 300 })); tv.ws.send(JSON.stringify({ t: 'fillBots', n: 5 }));
 await until(() => tv.last?.players.length === 5);
 tv.ws.send(JSON.stringify({ t: 'start' }));
 await until(() => tv.last?.phase === 'play');
 check(tv.last.host.chain?.escrow?.toLowerCase() === dep.escrow.toLowerCase(), `room ${code} has chain info ${JSON.stringify(tv.last.host.chain)}`);
 const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify({ t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
-auto(leo); auto(sam);
+auto(leo); auto(sam); auto(maya);
 // claim before the end is refused
 const early = await post({ code, pid: leo.hello.pid, address: privateKeyToAccount(generatePrivateKey()).address });
 check(early.status === 409 && !early.ok, 'claim during play rejected: ' + early.err);
@@ -57,6 +57,6 @@ check(true, 'claim receipt visible in room state');
 leo.ws.close(); await wait(200);
 const leo2 = await open(`role=phone&code=${code}&pid=${leo.hello.pid}`); await until(() => leo2.last);
 check(leo2.last.players.find(p => p.id === leo.hello.pid)?.claim?.status === 'done', 'reconnected phone sees claimed');
-fs.writeFileSync(process.env.OUT || 'test-chain.last.json', JSON.stringify({ code, leo: leo.hello.pid, sam: sam.hello.pid, fresh, tx: r1.tx, ticker: leoGift.ticker, token: tok, fundTx: h.fundTx, potId: h.chain.potId }, null, 2));
+fs.writeFileSync(process.env.OUT || 'test-chain.last.json', JSON.stringify({ code, leo: leo.hello.pid, sam: sam.hello.pid, maya: maya.hello.pid, fresh, tx: r1.tx, ticker: leoGift.ticker, token: tok, fundTx: h.fundTx, potId: h.chain.potId }, null, 2));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');
 process.exit(fails ? 1 : 0);

@@ -23,3 +23,10 @@ English UI. NO em dashes, NO en dashes, NO semicolons in visible text. Short, wa
 
 ## Visual language (must keep)
 The approved mockups are the felt / needle-felt diorama style by Fable in `public/tv.html`, `public/phone.html`, `public/demo.html`, `public/felt.css` (copied from `/home/adek/stocksmaxxing/mockup`, see `mockup/FABLE_NOTES.md` and `mockup/shots/v6_*`). Live screens must look like those mockups: felt patches with stitched edges, embroidered coin badges, bean characters. Reuse their code, do not restyle.
+
+## Chain mode (optional, Base Sepolia)
+- `server/chain.mjs` turns on when `chain/<CHAIN_ID>.json` (default 84532) and the relayer key file exist and the relayer has ETH. `CHAIN=off` forces the old mock. Env: `CHAIN_ID`, `RPC_URL`, `STOCKJACK_KEY_FILE` (default `~/.stockjack/relayer.key`).
+- On start the relayer mints test USDC and calls `StockjackEscrow.openPot` with the gift tickers in gift order. State: `host.chain = {id, name, escrow, explorer, potId, status:'funding'|'funded'|'error', fundUrl}`, `host.fundTx`, `host.funded=true` once mined. Without chain mode `host.chain` stays the string `'base-sepolia'`.
+- `POST /api/claim {code, pid, address}` -> `{ok, tx, url, to, symbol, amount}` or `{ok:false, err}` (400 bad address, 403 US person, 404 room/player, 409 not ended / no gift / already claimed / not on chain, 429 rate limit, 502 tx failed). Gasless: the oracle signs EIP-712 `Claim(potId, giftIdx, to)` and the relayer submits.
+- Claims show in state as `players[].claim = {status:'pending'|'done', to, tx, url, symbol, amount}`.
+- Contracts: `contracts/` (Foundry). `forge test` in `contracts/`. Deploy: `forge build` then `RPC_URL=... node contracts/deploy.mjs` writes `chain/<chainId>.json`. E2E: `test-chain.mjs`.

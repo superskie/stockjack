@@ -349,6 +349,8 @@ function hud(s) {
     turnEl.querySelector('.s').textContent = robbed ? 'Got robbed. Unwrap or steal?' : canSteal ? 'Unwrap a gift or steal one.' : 'Unwrap a gift from the pile.';
   }
   if (s.phase === 'end') {
+    const ch = s.host && s.host.chain, fp = $('fpot');
+    if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const t = on ? (s.host.funded ? 'Pot funded on ' : 'Pot funding on ') + ch.name + ' ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && ch.fundUrl ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
     const key = JSON.stringify(s.gifts.map(g => [g.owner, g.ticker]));
     if (key !== finKey) {
       finKey = key;

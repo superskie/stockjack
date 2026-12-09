@@ -178,6 +178,14 @@ button[disabled]{pointer-events:none}
 .ph .stage .center-bean{position:relative;filter:url(#fuzz) drop-shadow(0 5px 5px rgba(20,4,30,.5));animation:bob 2.4s ease-in-out infinite}
 .claimed{display:flex;gap:10px;align-items:center;justify-content:center;min-height:70px;padding:12px 18px;font-family:var(--ff);font-weight:700;font-size:21px;color:#fff6e4;transform:rotate(-1deg)}
 .claimed.stk{--base:var(--pine);--thread:var(--gold);--edge:#1c5c30}
+.rcpt{padding:12px 16px 13px;margin:10px 0 4px;font-size:15.5px;line-height:1.35;text-align:center}
+.rcpt b{font-family:var(--ff);font-weight:700;font-size:19px;display:block}
+.rcpt a,.potl a{color:var(--red2);font-weight:900;text-decoration:underline dotted;text-underline-offset:3px;word-break:break-all}
+.rcpt code{font-family:ui-monospace,Menlo,monospace;font-size:14px;font-weight:700}
+.paste{margin-top:10px}
+.paste .txt{font-size:16px;font-family:ui-monospace,Menlo,monospace;height:52px}
+.paste .btn{margin-top:10px}
+.linkish.sm{font-size:15px;margin-top:6px;padding:10px;border:0;background:none;width:100%;cursor:pointer;font-family:inherit;text-decoration:underline dotted;text-underline-offset:4px}
 .usnote{display:flex;gap:10px;align-items:center;padding:14px 16px;margin-bottom:4px;font-size:15.5px;line-height:1.3}
 .usnote.stk{--base:var(--honey);--thread:#fff3cf;--edge:#b9792a}
 .usnote b{display:block;font-family:var(--ff);font-weight:700;font-size:19px}
@@ -500,8 +508,9 @@ function scrEnd(s,me,g){
  const opened=s.gifts.filter(x=>x.open).length;
  const tail=PH()?finale(s,me)+(amHost()?`<button class="btn again" data-act="again"${hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>PLAY AGAIN</b><small>Same players, fresh gifts</small></span></button>`:`<div class="pill pine">${esc(nm(s.hostPid))} can start another round</div>`):'';
  if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+hostGone()+`<h1>That's a <em>wrap!</em></h1><div class="sub">${PH()?'Thanks for playing. Here is the final table.':'Thanks for playing. Check the TV for the final table.'}</div>${tail}<a class="linkish" href="/">Back to menu</a>`;
- const us=!!me.us;const claimed=LS.get(claimKey())==='1';
+ const us=!!me.us;const claimed=LS.get(claimKey())==='1';const onc=chainOn(s);const cl=me.claim||myClaim;
  const action=us?`<div class="usnote stk">${GIFT_SVG(34)}<span><b>Your gift goes back to the host</b>Thanks for playing. Claims are not available to US persons.</span></div>`
+  :onc?chainAction(s,me,g,cl)
   :claimed?`<div class="claimed stk">${CHECK} Claimed (testnet demo)</div>`
   :`<div class="ok">${CHECK}You can claim in your region</div><button class="btn gold" data-act="claim"${claiming?' disabled':''}>${KEY}<span><b>${claiming?'CLAIMING...':'CLAIM ON TESTNET'}</b><small>Testnet demo claim on Base Sepolia</small></span></button>`;
  return `<div class="confetti">${cf}</div>`+head(me,`Game over · ${opened} of ${s.total} opened`)+hostGone()+
@@ -510,10 +519,39 @@ function scrEnd(s,me,g){
  <div class="tagcard stk">
   <div class="row"><span>Your gift</span><span>${money(s.host.perGift)} of ${esc(g.ticker)}</span></div>
   <div class="row"><span>Gifted by</span><span>${esc(s.host.name||'Host')} (host)</span></div>
-  <div class="row" style="border:none"><span>Fee</span><span>$0.00 paid by host</span></div></div>
+  <div class="row"${potLink(s)?'':' style="border:none"'}><span>Fee</span><span>$0.00 paid by host</span></div>${potLink(s)?`<div class="row potl" style="border:none"><span>Pot</span><span>${potLink(s)}</span></div>`:''}</div>
  ${action}
  ${tail}
  <div class="foot">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days. Fees paid by host.<br><b>Not available to US persons.</b> Testnet demo. 12-month moves are demo data.</div>`}
+
+/* ===== real claim (chain mode): server relays a gasless claim from the escrow ===== */
+const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
+const shortH=h=>h?h.slice(0,6)+'...'+h.slice(-4):'';
+const fmtAmt=a=>{const n=+a;return n>=1?n.toFixed(3).replace(/\.?0+$/,''):n.toPrecision(3)};
+function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)return '';const t=s.host.funded?`Funded on ${esc(c.name)}`:`Funding on ${esc(c.name)}`;return c.fundUrl?`<a href="${esc(c.fundUrl)}" target="_blank" rel="noopener">${t}</a>`:t}
+function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
+ if(cl&&cl.status==='done')return `<div class="claimed stk">${CHECK} Claimed on ${net}</div>
+  <div class="rcpt stk"><b>${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
+ const busy=claiming||(cl&&cl.status==='pending');
+ if(busy)return `<button class="btn gold" disabled>${KEY}<span><b>CLAIMING...</b><small>Sending your stock on ${net}</small></span></button>`;
+ return `<div class="ok">${CHECK}You can claim in your region</div><button class="btn gold" data-act="claimpk">${KEY}<span><b>CLAIM WITH PASSKEY</b><small>Free. Base Account on ${net}</small></span></button>
+  ${pasteOpen?`<div class="paste"><input class="txt" id="addrin" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x..." value="${esc(addrVal)}"><button class="btn mid" data-act="claimaddr">${GIFT_SVG(36)}<span><b>SEND IT HERE</b><small>Any Base wallet address</small></span></button></div>`
+  :`<button class="linkish sm" data-act="paste">Paste a wallet address instead</button>`}`}
+let myClaim=null,pasteOpen=false,addrVal='',baP=null,baProv=null;
+/* Base Account SDK: preload when the end screen shows so the passkey popup opens right from the tap */
+function preloadBA(){if(baP)return baP;baP=import('https://esm.sh/@base-org/account@2.6.0').then(m=>{baProv=m.createBaseAccountSDK({appName:'Stockjack',appChainIds:[84532]}).getProvider();return baProv}).catch(e=>{baP=null;throw e});baP.catch(()=>{});return baP}
+async function passkeyClaim(){let accs;
+ try{const req=baProv?baProv.request({method:'eth_requestAccounts'}):preloadBA().then(p=>p.request({method:'eth_requestAccounts'}));accs=await req}
+ catch(e){if(e&&e.code===4001){toast('No worries. Tap again when ready.');return}toast('Passkey sign-in did not open. Paste an address instead.');pasteOpen=true;lastHtml='';render();return}
+ const a=accs&&accs[0];if(!a){toast('No account came back. Try again.');return}
+ return chainClaim(a)}
+async function chainClaim(address){if(claiming)return;claiming=true;lastHtml='';render();
+ try{const r=await fetch('/api/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:CODE,pid,address})});const j=await r.json().catch(()=>({}));
+  if(j.ok){myClaim={status:'done',to:j.to,tx:j.tx,url:j.url,symbol:j.symbol,amount:j.amount};buzz([60,40,120])}
+  else if(j.claim&&j.claim.status==='done')myClaim=j.claim;
+  else toast(j.err||'Claim failed. Try again.')}
+ catch(e){toast('Could not reach the game. Try again.')}
+ claiming=false;lastHtml='';render()}
 
 const FATAL={'No room with that code':c=>`We could not find room ${esc(c)}. Check the code on the TV.`,'Room is full (12 max)':()=>'This room is full. 12 players max.'};
 function scrFatal(msg){return brand()+`<div class="fatal stk">${bean({name:'x',color:'#c9a7ff',hat:3},70)}<h2>Oh no!</h2><p>${msg}</p></div>
@@ -532,7 +570,7 @@ function view(){
  VK='wait';return scrWait(S,me);
 }
 /* only jump to the top when the screen itself changes, not on every table update */
-function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){app.innerHTML=h;lastHtml=h;if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
+function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){const fa=document.activeElement&&document.activeElement.id==='addrin';app.innerHTML=h;lastHtml=h;if(fa){const i=$('#addrin');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
 function tickTimer(){const t=$('#timer');if(!t||!S)return;const ms=Math.max(0,deadline-Date.now());const sec=Math.ceil(ms/1000);
  const n=Math.ceil(ms/(S.turnMs||30000)*20);if(t.dataset.n!=n){$('#tring').innerHTML=ringS(n,20);t.dataset.n=n}
  $('#tnum').textContent=sec;t.classList.toggle('low',sec<=5)}
@@ -556,6 +594,8 @@ function onState(s){
  lastEv=Math.max(lastEv,...s.events.map(e=>e.id),0);
  if(s.phase==='play'&&s.chooser===pid&&(!prev||prev.chooser!==pid))buzz([90,50,90]);
  pending=false;
+ if(s.phase==='end'&&chainOn(s)){const me=P(pid);if(me&&!me.us&&!me.claim&&s.gifts.some(x=>x.owner===pid))preloadBA()}
+ if(s.phase==='lobby'){myClaim=null;pasteOpen=false;addrVal=''}
  if(pid&&!P(pid)){fatal='You are not in this room anymore. Maybe the host removed you.';LS.del('sj_pid_'+CODE);if(ws)try{ws.close()}catch(e){}}
  render();
 }
@@ -590,8 +630,14 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
   if(send(msg)&&(act==='start'||act==='again')){hostBusy=true;lastHtml='';render()}}
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
+ else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}
+ else if(act==='paste'){pasteOpen=true;lastHtml='';render();const i=$('#addrin');if(i)i.focus()}
+ else if(act==='claimaddr'){const v=(($('#addrin')||{}).value||'').trim();addrVal=v;if(!/^0x[0-9a-fA-F]{40}$/.test(v)){toast('That does not look like a wallet address. It starts with 0x and has 42 characters.');return}if(PREVIEW){toast('Preview mode');return}chainClaim(v)}
  else if(act==='claim'){if(claiming)return;claiming=true;render();const r=await claim().catch(()=>({ok:false}));claiming=false;if(r&&r.ok)LS.set(claimKey(),'1');else toast('Claim failed. Try again.');render()}
 });
+
+app.addEventListener('input',e=>{if(e.target.id==='addrin')addrVal=e.target.value});
+app.addEventListener('keydown',e=>{if(e.target.id==='addrin'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="claimaddr"]');if(b)b.click()}});
 
 /* ================= invite sharing (host) ================= */
 const inviteText=()=>`Join my Stockjack swap! White Elephant with real stocks. Code ${S?S.code:CODE}`;

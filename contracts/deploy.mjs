@@ -57,7 +57,7 @@ for (const [t, s] of Object.entries(stocks)) {
 }
 for (const h of pending) await wait(h);
 const block = await pub.getBlockNumber();
-const out = { chainId, name: chainId === 84532 ? 'Base Sepolia' : chainId === 8453 ? 'Base' : 'Local ' + chainId,
+const out = { chainId, name: chainId === 84532 ? 'Base Sepolia' : chainId === 8453 ? 'Base' : 'Local testnet',
   explorer: chainId === 84532 ? 'https://sepolia.basescan.org' : null, usdc, router, escrow, oracle: account.address, relayer: account.address,
   stocks, deployBlock: Number(block), deployedAt: new Date().toISOString(), note: 'Testnet mocks. tSTOCK tokens are not Coinbase tokenized stocks and have no value.' };
 const dir = path.join(HERE, '..', 'chain'); fs.mkdirSync(dir, { recursive: true });
