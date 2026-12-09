@@ -488,7 +488,7 @@ setMode(update, render);
 let ws = null, retry = 0, demo = null;
 function connect() {
   if (demo) return;
-  const code = sessionStorage.getItem('sj_code');
+  const code = (new URLSearchParams(location.search).get('code') || sessionStorage.getItem('sj_code') || '').toUpperCase();
   const u = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=tv${code ? '&code=' + encodeURIComponent(code) : ''}`;
   connMsg(retry ? 'Reconnecting to the room' : 'Connecting');
   try { ws = new WebSocket(u); } catch (e) { return later(); }
