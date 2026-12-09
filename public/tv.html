@@ -83,11 +83,11 @@ body.cu .hud,body.cu #yoink{display:none!important}
 .lvx{display:none}
 body.lv .lvx{display:block}
 body.lv #turn,body.lv #pot,body.lv #join,body.lv #lobby,body.lv #hostc,body.lv #how,body.lv #fin{display:none}
-body.lv.ph-play #turn,body.lv.ph-play #pot,body.lv.ph-play #join,body.lv.ph-end #pot,body.lv.ph-end #join{display:flex}
+body.lv.ph-play #turn,body.lv.ph-play #pot,body.lv.ph-play #join,body.lv.ph-end #join{display:flex}
 body.lv.ph-play #turn{display:block}
 body.lv.ph-lobby #lobby,body.lv.ph-lobby #hostc,body.lv.ph-lobby #how,body.lv.ph-end #fin{display:block}
 body.lv.ph-lobby #lobby{display:flex}
-body.lv #toast{opacity:0;transform:translateX(-50%) translateY(-150%) rotate(-1.2deg);transition:transform .45s cubic-bezier(.3,1.5,.5,1),opacity .25s;pointer-events:none;max-width:calc(100vw - 120px)}
+body.lv #toast{left:calc(50% + 100px);opacity:0;transform:translateX(-50%) translateY(-150%) rotate(-1.2deg);transition:transform .45s cubic-bezier(.3,1.5,.5,1),opacity .25s;pointer-events:none}
 body.lv #toast.show{opacity:1;transform:translateX(-50%) rotate(-1.2deg)}
 body.lv #toast b{white-space:nowrap}
 #toast.unw{--edge:#1c5c30;background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.2),rgba(255,255,255,0) 60%),var(--pine)}
@@ -136,16 +136,17 @@ body.lv #yoink{display:none}body.lv #yoink.on{display:grid}
 #conn{left:50%;bottom:118px;transform:translateX(-50%);font-size:15px;font-weight:900;color:#fff3dc;padding:6px 16px;border-radius:99px;background:var(--fzl),var(--fzd),var(--red);outline:1.5px dashed #ffe2a6;outline-offset:-4px;box-shadow:0 3px 6px rgba(20,4,30,.5);opacity:0;transition:opacity .3s;pointer-events:none}
 #conn.on{opacity:1}
 /* finale card */
-#fin{left:50%;top:20px;transform:translateX(-50%) rotate(-.8deg);width:min(760px,calc(100vw - 120px));padding:22px 34px 26px;text-align:center}
-#fin h2{font-family:var(--ff);font-weight:700;font-size:46px;line-height:1.05;color:var(--red);text-shadow:0 1px 0 rgba(255,255,255,.7),0 3px 0 #8f1c28,0 5px 5px rgba(90,20,30,.3)}
-#fin .lst{display:grid;grid-template-columns:1fr 1fr;gap:6px 26px;margin:16px 6px 12px;text-align:left}
-#fin .it{display:flex;align-items:center;gap:10px;font-size:17px;padding:3px 0;border-bottom:2px dashed #d3b98f}
+#fin{left:50%;top:16px;transform:translateX(-50%) rotate(-.8deg);width:min(760px,calc(100vw - 120px));padding:16px 30px 20px;text-align:center}
+#fin.wide{width:min(900px,calc(100vw - 120px))}
+#fin h2{font-family:var(--ff);font-weight:700;font-size:40px;line-height:1.05;color:var(--red);text-shadow:0 1px 0 rgba(255,255,255,.7),0 3px 0 #8f1c28,0 5px 5px rgba(90,20,30,.3)}
+#fin .lst{display:grid;grid-template-columns:1fr 1fr;gap:2px 24px;margin:10px 6px 8px;text-align:left}
+#fin .it{display:flex;align-items:center;gap:9px;font-size:16px;padding:2px 0;border-bottom:2px dashed #d3b98f}
 #fin .it .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#fin .it .tk{font-family:var(--ff);font-weight:700;font-size:18px}
-#fin .it .mv{font-size:15px;min-width:58px;text-align:right}
-#fin .ln{font-size:17px;color:var(--ink);margin-top:4px}
-#fin .ln.m{color:var(--muted);font-size:14.5px}
-#fin .tvb{margin-top:16px}
+#fin .it .tk{font-family:var(--ff);font-weight:700;font-size:16px}
+#fin .it .mv{font-size:14px;min-width:54px;text-align:right}
+#fin .ln{font-size:16px;color:var(--ink);margin-top:2px}
+#fin .ln.m{color:var(--muted);font-size:14px}
+#fin .tvb{margin-top:12px;min-height:60px;font-size:26px}
 #fin .dm{display:inline-block;margin-left:8px;font-size:12px;color:#ffe9b8;padding:2px 10px;border-radius:99px;background:var(--fzl),var(--plum);vertical-align:middle}
 .mc{width:34px;height:34px;flex:none;border-radius:50%;position:relative;display:grid;place-items:center;font-family:var(--ff);font-weight:700;font-size:9.5px;color:#fffaf0;letter-spacing:.01em;
  background:var(--fzl),var(--fzd),radial-gradient(circle,rgba(20,4,30,0) 52%,rgba(20,4,30,.3) 100%),var(--c);box-shadow:inset 0 2px 2px rgba(255,255,255,.28),inset 0 -3px 4px rgba(20,4,30,.32),0 0 1.5px 1px rgba(60,20,40,.55),0 2px 4px rgba(20,4,30,.45)}

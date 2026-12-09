@@ -23,7 +23,7 @@ const HERO_S = 2.6, SHOCK_S = 2.8;
 function seats(N) {
   const out = [], nL = Math.ceil(N / 2), nR = N - nL, s = N <= 8 ? .95 : N <= 10 ? .88 : .82;
   const wing = (n, sg) => {
-    const span = Math.min(1.23, Math.max(0, (n - 1) * .36)), mid = .39;
+    const span = Math.min(.98, Math.max(0, (n - 1) * .36)), mid = .59;
     for (let k = 0; k < n; k++) {
       let u = n <= 1 ? .5 : k / (n - 1); if (sg > 0) u = 1 - u; // left: front -> back, right: back -> front
       const a = mid - span / 2 + u * span, x = sg * 7.2 * Math.cos(a), z = 1.2 - 2.8 * Math.sin(a);
@@ -31,6 +31,13 @@ function seats(N) {
     }
   };
   wing(nL, -1); wing(nR, 1);
+  return out;
+}
+
+// finale: everyone lines up along the front of the rug for a family photo, coins up
+function photoSeats(N) {
+  const out = [], s = N <= 8 ? .95 : N <= 10 ? .88 : .82, span = Math.min(Math.PI - .6, (N - 1) * .3);
+  for (let i = 0; i < N; i++) { const u = N <= 1 ? .5 : i / (N - 1), a = Math.PI / 2 + span / 2 - u * span, x = 6.0 * Math.cos(a), z = 1.0 + 1.6 * Math.sin(a); out.push({x, z, s, ry: Math.atan2(-x, 16)}); }
   return out;
 }
 
@@ -83,7 +90,7 @@ const headOf = (b, out) => out.set(b.pos.x, b.pos.y + 1.98 * b.s, b.pos.z + .1);
 
 /* ---------------- wrapped pile (instanced felt presents) ---------------- */
 const SLOTS = [[0, -2.25, .95, .85], [-1.1, -2.4, .9, 1.05], [1.1, -2.35, .95, .8], [.5, -1.45, .8, .7], [-.6, -1.5, .85, .9], [-2.15, -2.55, .8, .75],
-  [2.15, -2.5, .85, 1.0], [1.6, -1.55, .75, .85], [-1.7, -1.6, .8, .7], [0, -3.15, .8, 1.1], [-.05, -.7, .7, .6], [2.85, -1.85, .7, .7]];
+  [2.15, -2.5, .85, 1.0], [1.6, -1.55, .75, .85], [-1.7, -1.6, .8, .7], [0, -3.15, .8, 1.1], [-.05, -.7, .7, .6], [1.0, -3.1, .7, .7]];
 const NP = 12;
 const patT = ctex(128, 128, (g, w, h) => { g.fillStyle = '#c4c4c4'; g.fillRect(0, 0, w, h); g.fillStyle = '#ffffff'; for (let i = -w; i < w * 2; i += 32) { g.save(); g.translate(i, 0); g.rotate(.5); g.fillRect(0, -20, 12, h * 2); g.restore(); } C.fz(g, w, h, 600, .09); });
 const pBox = new THREE.InstancedMesh(new RoundedBoxGeometry(1, 1, 1, 3, .11), felt(0xffffff, {map: patT}), NP);
@@ -218,8 +225,10 @@ const GIFT_SVG = '<svg width="44" height="44" viewBox="0 0 24 24"><rect x="3.5" 
 function showToast(kind, big, small, dur = 3.2) {
   toast.className = 'hud d show' + (kind === 'steal' ? '' : ' unw');
   toast.querySelector('.ic').innerHTML = kind === 'steal' ? HAND_SVG : GIFT_SVG;
-  const len = big.replace(/<[^>]+>/g, '').length, fs = Math.max(24, Math.min(41, 41 * 30 / Math.max(30, len)));
-  toast.querySelector('div:not(.ic)').innerHTML = `<b style="font-size:${fs.toFixed(1)}px">${big}</b><small style="font-family:Nunito">${small}</small>`;
+  const box = toast.querySelector('div:not(.ic)');
+  box.innerHTML = `<b>${big}</b><small style="font-family:Nunito">${small}</small>`;
+  const b = box.querySelector('b'), maxW = Math.min(760, getWH()[0] - 560); let fs = 41; b.style.fontSize = fs + 'px';
+  while (b.scrollWidth > maxW && fs > 22) { fs -= 1; b.style.fontSize = fs + 'px'; }
   toastUntil = T + dur;
 }
 const turnEl = $('turn'), timerEl = turnEl.querySelector('.timer');
@@ -273,12 +282,16 @@ function onState(s) {
   if (!body.classList.contains('live')) requestAnimationFrame(() => body.classList.add('live'));
 }
 
+let pend = [];
+function onStateQ(s) { if (X.freeze) pend.push(s); else onState(s); }
+X.flush = () => { const p = pend; pend = []; p.forEach(onState); return p.length; };
+X.stepUntil = type => { while (pend.length) { const s = pend.shift(), hit = s.events.some(e => e.id > lastEv && e.type === type); onState(s); if (hit) return true; } return false; };
 function play(e, s) {
   const P = e.pid && beans.get(e.pid);
   if (e.type === 'unwrap') {
     const c = coins.get(e.gift), pg = pileGifts.find(x => x.id === e.gift), g = s.gifts.find(x => x.id === e.gift);
     if (pg) { pg.open = true; pg.popT = T; slotPos(pg, tv3); burst(tv3, g && g.wrap ? [g.wrap[0], g.wrap[1], '#fff3dc'] : ['#c8323e', '#f2b632']); }
-    if (c) { c.fly = {from: (pg ? slotPos(pg, new THREE.Vector3()) : new THREE.Vector3(0, 1, -2)), t0: T + .15, dur: 1.35, rise: 1.6}; c.piv.position.copy(c.fly.from); c.revealUntil = T + 3.2; c.sc = .3; }
+    if (c) { c.fly = {from: (pg ? slotPos(pg, new THREE.Vector3()) : new THREE.Vector3(0, 1, -2)), t0: T + .15, dur: 1.35, rise: .5}; c.piv.position.copy(c.fly.from); c.revealUntil = T + 3.2; c.sc = .3; }
     hero = {pid: e.pid, until: T + HERO_S};
     const st = g && g.ret != null ? `${esc(g.name)}, ${g.ret >= 0 ? 'up' : 'down'} ${Math.abs(g.ret)}% in 12 months. Demo data.` : '';
     showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} UNWRAPPED <em>${esc(e.ticker)}</em>`, st, 2.8);
@@ -338,7 +351,7 @@ function hud(s) {
         const g = s.gifts.find(x => x.owner === pid);
         return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span><span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
       }).join('');
-      $('flst').innerHTML = rows; $('flst').style.gridTemplateColumns = N <= 4 ? '1fr' : '1fr 1fr';
+      $('flst').innerHTML = rows; $('flst').style.gridTemplateColumns = N <= 4 ? '1fr' : N <= 8 ? '1fr 1fr' : '1fr 1fr 1fr'; $('fin').classList.toggle('wide', N > 8);
     }
   }
 }
@@ -356,7 +369,7 @@ function update(dt) {
   let orderIds = S ? (S.phase === 'lobby' ? S.players.map(p => p.id) : (S.order && S.order.length ? S.order : S.players.map(p => p.id))) : [];
   orderIds = orderIds.filter(id => beans.has(id) && !beans.get(id).dying);
   live.forEach(b => { if (!orderIds.includes(b.id)) orderIds.push(b.id); });
-  const st = seats(orderIds.length);
+  const st = (S && S.phase === 'end' ? photoSeats : seats)(orderIds.length);
   const coinS = orderIds.length <= 8 ? .95 : orderIds.length <= 10 ? .85 : .78;
   // chooser spotlight + rings
   const hasCh = S && S.phase === 'play' && S.chooser && beans.has(S.chooser);
@@ -389,7 +402,7 @@ function update(dt) {
   // coins follow their owners
   coins.forEach(c => {
     const b = beans.get(c.owner); if (!b || !b.pos) return;
-    headOf(b, vT); const g = c.g, hot = g.steals === 2 && !g.locked; setHot(c, hot);
+    headOf(b, vT); const g = c.g, hot = g.steals === 2 && !g.locked && S && S.phase === 'play'; setHot(c, hot);
     const atB = hero && hero.pid === b.id && T < hero.until;
     const want = coinS * (hot ? 1.3 : 1) * (atB ? 1.2 : 1);
     vT.y += (hot ? .35 : 0) + (atB ? .25 : 0);
@@ -470,7 +483,7 @@ function connect() {
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
     if (m.t === 'hello') { sessionStorage.setItem('sj_code', m.code); }
-    else if (m.t === 'state') onState(m.s);
+    else if (m.t === 'state') onStateQ(m.s);
     else if (m.t === 'error') connMsg(m.err, 2.5);
   };
   ws.onclose = () => { if (demo) return; later(); };
@@ -508,7 +521,7 @@ function Demo(opts = {}) {
     players: R.players.map(p => ({...p})), order: R.order.slice(),
     gifts: R.gifts.map(g => g.open ? {id: g.id, open: true, ticker: g.ticker, name: STOCKS[g.ticker][0], col: STOCKS[g.ticker][1], ret: STOCKS[g.ticker][2], owner: g.owner, steals: g.steals, locked: g.locked, wrap: g.wrap} : {id: g.id, open: false, wrap: g.wrap}),
     events: R.events.slice(-8).map(e => ({...e}))});
-  const emit = () => onState(view());
+  const emit = () => onStateQ(view());
   const setCh = pid => { R.chooser = pid; R.deadline = clock * 1000 + 30000; };
   const start = () => { if (R.players.length < 3 || R.phase !== 'lobby') return; const n = R.players.length; R.gifts = shuffle(FAMILY).slice(0, n).map((t, i) => ({id: i, ticker: t, wrap: WR[i % 6], owner: null, open: false, steals: 0, locked: false})); R.order = shuffle(R.players.map(p => p.id)); R.turnIdx = 0; R.round = 1; R.phase = 'play'; setCh(R.order[0]); ev({type: 'start'}); };
   const holding = pid => R.gifts.find(g => g.owner === pid);
@@ -553,6 +566,7 @@ function startDemo(opts) {
 }
 
 X.send = send; X.demo = startDemo; X.onState = onState;
+X.P = (x, y, z) => proj(new THREE.Vector3(x, y, z)).map(Math.round);
 X.live = {beans, coins, seats, get T() { return T; }};
 X.stop = () => { if (ws) { ws.onclose = null; ws.close(); } };
 if (Q.has('demo')) startDemo({n: +Q.get('n') || 8, loop: Q.has('loop')}); else connect();
