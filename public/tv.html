@@ -665,7 +665,7 @@ scene.traverse(o=>{if(!o.isMesh)return;const m=Array.isArray(o.material)?o.mater
 let last=performance.now();
 // __x.hold=true freezes the loop (headless screenshots step it with __x.sim instead)
 function loop(now){const dt=Math.min(.05,(now-last)/1000);last=now;if(!window.__x.hold){update(dt);render()}requestAnimationFrame(loop)}
-window.__x={scene,renderer,sim(s=1){for(let i=0;i<s*60;i++)update(1/60);render()},render,calls:0};
+window.__x={scene,renderer,sim(s=1){for(let i=0;i<s*60;i++)update(1/60);render()},adv(s=1){for(let i=0;i<s*60;i++)update(1/60)},render,calls:0};
 if(!MOCK){const L=await import('./tv-live.js');L.init({THREE,scene,cam,renderer,X:window.__x,felt,basic,ctex,M,dot,gy,fz,beanTex,hat,coinTex,BUMPK,COING,zig,mergeGeometries,RoundedBoxGeometry,WHITE,HAND,BODY,stageL,PILEZ,ringT,pipsH,yoink,proj,rnd,mulberry,INK,getT:()=>T,getWH:()=>[W,H],setMode:(u,r)=>{modeUpdate=u;modeRender=r},PAUSED,Q})}
 if(PAUSED){update(1/60);update(3);render();document.body.classList.add('live')}else requestAnimationFrame(loop);
 </script>

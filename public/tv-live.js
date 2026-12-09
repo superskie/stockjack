@@ -36,8 +36,8 @@ function seats(N) {
 
 // finale: everyone lines up along the front of the rug for a family photo, coins up
 function photoSeats(N) {
-  const out = [], s = N <= 8 ? .95 : N <= 10 ? .88 : .82, span = Math.min(Math.PI - .6, (N - 1) * .3);
-  for (let i = 0; i < N; i++) { const u = N <= 1 ? .5 : i / (N - 1), a = Math.PI / 2 + span / 2 - u * span, x = 6.3 * Math.cos(a), z = 1.5 + .9 * Math.sin(a); out.push({x, z, s, ry: Math.atan2(-x, 16)}); }
+  const out = [], s = N <= 8 ? .95 : N <= 10 ? .88 : .82, R = Math.min(6.4, (N - 1) * .62);
+  for (let i = 0; i < N; i++) { const u = N <= 1 ? 0 : i / (N - 1) * 2 - 1, x = u * R, z = 1.75 + .55 * (1 - u * u); out.push({x, z, s, ry: Math.atan2(-x, 16)}); }
   return out;
 }
 
@@ -192,7 +192,8 @@ stageL.target.position.set(0, 0, 1.4);
 const ND = 22, trail = new THREE.InstancedMesh(new THREE.BoxGeometry(.05, .05, .15), basic(0xf3dfa0), ND); trail.frustumCulled = false; scene.add(trail);
 let arc = null; // {a:Vector3, c:coin, t0, until}
 const tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tv3 = new THREE.Vector3();
-const arcAt = (u, out) => { const e = arc.c.piv.position, a = arc.a; return out.lerpVectors(a, arc.end, u).setY(THREE.MathUtils.lerp(a.y, arc.end.y, u) + Math.sin(Math.PI * u) * 1.25); };
+const arcAt = (u, out) => { const a = arc.a; return out.lerpVectors(a, arc.end, u).setY(THREE.MathUtils.lerp(a.y, arc.end.y, u) + Math.sin(Math.PI * u) * ARCH); };
+const ARCH = .9;
 function updateTrail() {
   const on = arc && T < arc.until, k = on ? Math.min(1, (T - arc.t0) / 1.0) : 0, fade = on ? Math.min(1, (arc.until - T) / .4) : 0;
   for (let i = 0; i < ND; i++) {
@@ -366,6 +367,10 @@ const vT = new THREE.Vector3();
 function targetFor(b, idx, seatsArr) {
   if (S && S.phase === 'play' && b.id === S.chooser) return STAGE_A;
   if (S && S.phase === 'play' && hero && hero.pid === b.id && T < hero.until) return STAGE_B;
+  if (S && S.phase === 'lobby' && idx >= 0) { // joiners alternate wings, inner seats first, so nobody crosses the rug when someone new arrives
+    const N = seatsArr.length, nL = Math.ceil(N / 2), k = idx >> 1;
+    return (idx % 2 ? seatsArr[nL + k] : seatsArr[nL - 1 - k]) || seatsArr[0];
+  }
   return seatsArr[idx] || seatsArr[0] || {x: 0, z: 1, s: .95, ry: 0};
 }
 function update(dt) {
@@ -417,8 +422,8 @@ function update(dt) {
       else if (u0 >= 1) c.fly = null;
       else {
         const u = u0 < .5 ? 2 * u0 * u0 : 1 - Math.pow(-2 * u0 + 2, 2) / 2, f = c.fly.from;
-        c.piv.position.lerpVectors(f, vT, u); c.piv.position.y = THREE.MathUtils.lerp(f.y, vT.y, u) + Math.sin(Math.PI * u) * (1.25 + c.fly.rise);
-        c.coin.rotation.y = (1 - u) * 10;
+        c.piv.position.lerpVectors(f, vT, u); c.piv.position.y = THREE.MathUtils.lerp(f.y, vT.y, u) + Math.sin(Math.PI * u) * (ARCH + c.fly.rise);
+        c.coin.rotation.y = (1 - u) * (1 - u) * 6.2832;
       }
       if (arc && arc.c === c) arc.end.copy(vT);
     }
@@ -445,7 +450,7 @@ function render() {
     let html, cls;
     if (isCh) { html = `<div class="np pick d">${esc(p.name.toUpperCase())} IS PICKING</div>`; }
     else if (atB && g && T < b.smugUntil) html = `<div class="np thief d">${esc(p.name.toUpperCase())} ${pipsH(g.steals)}</div>`;
-    else if (g) html = `<div class="np${p.connected === false ? ' away' : ''}">${esc(p.name)} ${pipsH(g.steals)}</div>`;
+    else if (g) html = `<div class="np${p.connected === false ? ' away' : ''}">${esc(p.name)}${S && S.phase === 'end' ? '' : ' ' + pipsH(g.steals)}</div>`;
     else html = `<div class="np${S && S.phase === 'play' ? ' dim' : ''}${p.connected === false ? ' away' : ''}">${esc(p.name)}${p.bot && S && S.phase === 'lobby' ? ' <span class="bt">BOT</span>' : ''}</div>`;
     b.plate.dy = 4 + (S && S.phase === 'end' && beans.size > 6 && (orderIdx(b.id) % 2) ? 30 : 0);
     setTag(b.plate, b.dying ? '' : html, tv.set(b.pos.x, 0, b.pos.z + .45 * b.s), 'below' + (T - b.born < .5 ? ' pop' : ''));
@@ -459,7 +464,7 @@ function render() {
   coins.forEach(c => {
     const g = c.g; let html;
     if (c.revealUntil > T || c.hot) html = `<div class="col"><div class="hot d">${esc(g.ticker)}${mv(g.ret)}</div>${c.hot ? '<span class="left1">1 STEAL LEFT</span>' : g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
-    else html = `<div class="col"><div class="pct ${g.ret >= 0 ? 'up' : 'dn'}"><i class="tri ${g.ret >= 0 ? 'up' : 'dn'}"></i>${Math.abs(g.ret)}%</div>${g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
+    else html = `<div class="col"><div class="pct ${g.ret >= 0 ? 'up' : 'dn'}"><i class="tri ${g.ret >= 0 ? 'up' : 'dn'}"></i>${Math.abs(g.ret)}%</div>${g.locked && S && S.phase === 'play' ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
     setTag(c.tag, c.sc > .2 ? html : '', tv.copy(c.piv.position).setY(c.piv.position.y + .52 * c.sc + .08));
   });
   // wrapped count
@@ -472,7 +477,7 @@ function render() {
   // YOINK burst sits on the thread arc
   const yo = arc && T > arc.t0 && T < arc.until;
   yoink.classList.toggle('on', !!yo);
-  if (yo) { arcAt(.3, tv3); tv3.y += .75; const [yx, yy] = proj(tv3); const c = T - arc.t0, ys = .86 * Math.min(1, W / 1440 + .12) * (c < .85 ? Math.min(1, c / .2) * .6 : c < 1.25 ? 1 + Math.sin((c - .85) / .4 * Math.PI) * .35 : 1 + Math.sin(T * 5) * .03); yoink.style.left = yx + 'px'; yoink.style.top = yy + 'px'; yoink.style.transform = `rotate(-10deg) scale(${ys})`; }
+  if (yo) { tv3.lerpVectors(arc.a, arc.end, .3); tv3.y = Math.max(arc.a.y, arc.end.y) + .55; const [yx, yy] = proj(tv3); const c = T - arc.t0, ys = .86 * Math.min(1, W / 1440 + .12) * (c < .85 ? Math.min(1, c / .2) * .6 : c < 1.25 ? 1 + Math.sin((c - .85) / .4 * Math.PI) * .35 : 1 + Math.sin(T * 5) * .03); yoink.style.left = yx + 'px'; yoink.style.top = yy + 'px'; yoink.style.transform = `rotate(-10deg) scale(${ys})`; }
 }
 const pileTag = mkTag('below', '', 2);
 const orderIdx = id => S ? (S.order && S.order.length ? S.order : S.players.map(p => p.id)).indexOf(id) : 0;
@@ -518,7 +523,7 @@ const COLS = ['#7fd3ff', '#f59ac0', '#ffd166', '#a3e07a', '#c9a7ff', '#ffb37a', 
 const WR = [['#c8323e', '#f2b632'], ['#2f8a4c', '#f0d9a8'], ['#6a3a9a', '#f2b632'], ['#e98aa6', '#f0d9a8'], ['#2c4fa8', '#e98aa6'], ['#f2b632', '#c8323e']];
 const NAMES = ['Grandma Rosa', 'Uncle Ben', 'Kai', 'Priya', 'Dad', 'Zoe', 'Sam', 'Auntie Mei', 'Leo', 'Maya', 'Cousin Jo', 'Pops'];
 function Demo(opts = {}) {
-  const r = mulberry(opts.seed || 11); let clock = 0, next = .6, turnS = 2.5;
+  const r = mulberry(opts.seed || 2); let clock = 0, next = .6, turnS = 2.5;
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   let R;
   const fresh = (players = []) => { R = {code: 'DEMO', phase: 'lobby', round: 0, players: [], gifts: [], order: [], chooser: null, noStealBack: null, deadline: 0, events: [], evId: 0, host: {name: 'Host', perGift: 10, funded: false, chain: 'base-sepolia'}, target: opts.n || 8}; players.forEach(p => add(p.name)); };
@@ -536,9 +541,10 @@ function Demo(opts = {}) {
   const advance = () => { R.noStealBack = null; for (let i = R.turnIdx + 1; i < R.order.length; i++) if (!holding(R.order[i])) { R.turnIdx = i; R.round = i + 1; setCh(R.order[i]); return; } R.phase = 'end'; R.chooser = null; R.deadline = 0; ev({type: 'end'}); };
   const botMove = () => {
     const pid = R.chooser, opts = stealable(pid).sort((a, b) => STOCKS[b.ticker][2] - STOCKS[a.ticker][2]), wrapped = R.gifts.filter(g => !g.open);
-    const hot = opts.find(g => g.steals === 2);
+    // bots chase the most stolen gift so a demo shows steals and a lock (seed 2: 13 turns, 5 steals, 1 lock with 8 players)
+    const hot = opts.slice().sort((a, b) => b.steals - a.steals)[0];
     let pick = null;
-    if (opts.length && (wrapped.length === 0 || (hot && r() < .8) || r() < .42)) pick = hot && r() < .85 ? hot : opts[0];
+    if (opts.length && (wrapped.length === 0 || (hot && hot.steals > 0 && r() < .5) || r() < .3)) pick = hot && hot.steals > 0 && r() < .85 ? hot : opts[0];
     if (pick) { const victim = pick.owner; pick.owner = pid; pick.steals++; if (pick.steals >= 3) pick.locked = true; ev({type: 'steal', pid, from: victim, gift: pick.id, ticker: pick.ticker, locked: pick.locked}); R.noStealBack = pick.id; setCh(victim); }
     else { const g = wrapped[Math.floor(r() * wrapped.length)]; g.open = true; g.owner = pid; ev({type: 'unwrap', pid, gift: g.id, ticker: g.ticker}); advance(); }
     // the room reacts
