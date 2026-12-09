@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3a1a45">
 <title>Stockjack · Phone</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&family=Titan+One&display=swap" rel="stylesheet">
@@ -87,17 +88,123 @@ h1 em{font-style:normal;color:var(--yel)}
 #app>*{position:relative;z-index:1}#app>.confetti{position:fixed;z-index:0}
 </style>
 <link rel="stylesheet" href="felt.css">
+<style>
+/* ===== live controller additions (layered on the mockup + felt.css) ===== */
+html,body{overflow-x:hidden;-webkit-tap-highlight-color:transparent}
+body.ph{min-height:100dvh}
+.wrap{padding:calc(14px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) calc(26px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left))}
+.top .who{min-width:0}.top .who>span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ph .timer.low{animation:tick .5s ease-in-out infinite alternate}
+@keyframes tick{to{transform:rotate(-6deg) scale(1.08)}}
+.ph .g .ow .nm{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.ph .steal{cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+.ph .steal:active{transform:translateY(3px);box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 0 1px 1px #b9792a,0 1px 0 #b06f1c}
+.ph .g.off .steal{min-width:84px;line-height:1.15;text-align:center}
+.ph .btn{-webkit-appearance:none;appearance:none;touch-action:manipulation;text-decoration:none}
+.busy .btn,.busy .steal{opacity:.55;pointer-events:none;filter:saturate(.6)}
+button[disabled]{pointer-events:none}
+.shake{animation:shake .5s 2}
+@keyframes shake{20%{transform:translateX(-6px) rotate(-1deg)}40%{transform:translateX(6px) rotate(1deg)}60%{transform:translateX(-4px)}80%{transform:translateX(4px)}}
+/* logo title */
+.brand{display:flex;justify-content:center;gap:5px;margin:10px 0 6px}
+.brand i{font-style:normal;font-family:var(--ff);font-weight:700;font-size:27px;width:32px;height:40px;display:grid;place-items:center;position:relative;color:#fff6e4;border-radius:9px 11px 8px 12px;
+ background:var(--fzl),var(--fzd),var(--c,var(--red));box-shadow:inset 0 2px 2px rgba(255,255,255,.35),inset 0 -4px 5px rgba(40,8,50,.3),0 3px 5px rgba(20,4,30,.45);outline:1.5px dashed rgba(255,243,207,.85);outline-offset:-4px;text-shadow:0 2px 0 rgba(42,18,51,.55)}
+.brand i:nth-child(odd){transform:rotate(-4deg)}.brand i:nth-child(even){transform:rotate(3deg) translateY(2px)}
+/* join form */
+.card{padding:18px 16px 18px;margin-top:12px}
+.lbl{display:block;font-family:var(--ff);font-weight:700;font-size:15px;letter-spacing:.08em;color:var(--muted);margin:0 0 8px 4px}
+.codebox{position:relative;display:flex;gap:10px;justify-content:center;margin-bottom:16px}
+.codebox .cb{width:62px;height:70px;display:grid;place-items:center;font-family:var(--ff);font-weight:700;font-size:38px;color:var(--aub);border-radius:14px 16px 13px 15px;
+ background:var(--fzd),#fbf3e0;box-shadow:inset 0 2px 4px rgba(40,8,50,.22),0 0 1px 1px #d9c59c;outline:2px dashed #d3b98f;outline-offset:-5px;transition:outline-color .15s}
+.codebox .cb.cur{outline-color:var(--red);animation:pulse2 1s ease-in-out infinite}
+@keyframes pulse2{50%{background:var(--fzd),#ffe7d6}}
+.codebox input{position:absolute;inset:0;width:100%;height:100%;opacity:0;font-size:16px;color:transparent;caret-color:transparent;border:0;background:none;text-transform:uppercase}
+.txt{width:100%;height:56px;padding:0 18px;font-family:var(--ff);font-weight:700;font-size:22px;color:var(--aub);border:0;border-radius:14px 16px 13px 15px;
+ background:var(--fzd),#fbf3e0;box-shadow:inset 0 2px 4px rgba(40,8,50,.22),0 0 1px 1px #d9c59c;outline:2px dashed #d3b98f;outline-offset:-5px;-webkit-appearance:none;appearance:none}
+.txt:focus{outline-color:var(--red)}
+.txt::placeholder{color:#b9a3a8;opacity:1;font-weight:600}
+.chk{display:flex;align-items:flex-start;gap:12px;min-height:44px;padding:12px 2px 4px;cursor:pointer;font-size:15.5px;line-height:1.3;color:var(--ink)}
+.chk input{position:absolute;opacity:0;width:1px;height:1px}
+.chk .bx{flex:none;width:32px;height:32px;border-radius:9px 10px 8px 11px;display:grid;place-items:center;background:var(--fzd),#fbf3e0;box-shadow:inset 0 2px 3px rgba(40,8,50,.25),0 0 1px 1px #c9ad80;outline:1.5px dashed #c4573f;outline-offset:-4px}
+.chk .bx svg{opacity:0;transition:opacity .1s}
+.chk input:checked+.bx{background:var(--fzl),var(--fzd),var(--pine);outline-color:var(--gold)}
+.chk input:checked+.bx svg{opacity:1}
+.chk input:focus-visible+.bx{box-shadow:0 0 0 3px var(--gold)}
+.chk small{display:block;font-size:13.5px;color:var(--muted);margin-top:3px}
+.err{min-height:0;color:var(--red2);font-weight:900;font-size:15px;line-height:1.3;text-align:center;padding:0 4px}
+.err:not(:empty){margin:10px 0 2px}
+.join-go{margin-top:18px}
+/* lobby */
+.crowd{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;padding:16px 12px 12px;margin-bottom:14px}
+.crowd .pp{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;font-size:12.5px;color:var(--ink)}
+.crowd .pp span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crowd .pp.me span{color:var(--red2)}
+.crowd .pp .bean{filter:url(#fuzz)}
+.crowd h3{grid-column:1/-1;font-family:var(--ff);font-weight:700;font-size:19px;text-align:center;margin-bottom:4px}
+.pill{display:flex;gap:8px;align-items:center;justify-content:center;padding:9px 16px;border-radius:99px;font-size:15px;font-weight:900;margin:0 auto 14px;width:max-content;max-width:100%;text-align:center;color:#fff6e4;
+ background:var(--fzl),var(--fzd),var(--plum);outline:1.5px dashed var(--gold);outline-offset:-4px;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 0 1px 1px #32143c,0 3px 6px rgba(20,4,30,.45)}
+.pill.pine{background:var(--fzl),var(--fzd),var(--pine);box-shadow:inset 0 1px 1px rgba(255,255,255,.3),0 0 1px 1px #1c5c30,0 3px 6px rgba(20,4,30,.45)}
+.pill.honey{background:var(--fzl),var(--fzd),var(--honey);color:var(--ink);outline-color:#fff3cf}
+.dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--gold);margin:0 2px;animation:dot 1.2s infinite}
+.dots i:nth-child(2){animation-delay:.2s}.dots i:nth-child(3){animation-delay:.4s}
+@keyframes dot{40%{transform:translateY(-5px)}}
+/* emotes */
+.emotes{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:14px 0 4px}
+.emo{min-height:58px;border:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:6px 2px;font-family:var(--ff);font-weight:700;font-size:13px;letter-spacing:.06em;color:var(--ink);touch-action:manipulation;-webkit-appearance:none;appearance:none}
+.emo::after{inset:4px}
+.emo b{font-size:22px;line-height:1;font-family:system-ui}
+.emo:active{transform:translateY(3px) scale(.96)}
+.emo.sent{animation:pop .35s}
+@keyframes pop{50%{transform:scale(1.15) rotate(-4deg)}}
+.emo-k{text-align:center;font-family:var(--ff);font-weight:700;font-size:14px;letter-spacing:.08em;color:var(--gold);margin-top:16px;text-shadow:0 2px 0 rgba(20,4,30,.6)}
+/* floating emotes + toasts */
+#fx{position:fixed;inset:0;pointer-events:none;z-index:20;overflow:hidden}
+.fl{position:absolute;bottom:90px;display:flex;align-items:center;gap:6px;animation:rise 2.6s ease-out forwards}
+.fl .bubble{font-size:15px;padding:7px 13px 8px;white-space:nowrap}
+@keyframes rise{0%{opacity:0;transform:translateY(20px) scale(.7)}12%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0;transform:translateY(-260px)}}
+#netpill{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:30;margin:0;display:none;white-space:nowrap}
+#netpill.on{display:flex}
+#toastp{position:fixed;bottom:calc(18px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:30;margin:0;display:none;max-width:calc(100% - 32px);white-space:normal}
+#toastp.on{display:flex;animation:pop .3s}
+/* wait / hold / misc */
+.ph .stage.sm{height:176px}
+.wlist .g{padding:5px 9px}
+.wlist .coin{width:40px;height:40px;font-size:11px}
+.wlist .g .tk{font-size:18px}
+.lockt{font-family:var(--ff);font-weight:700;font-size:13px;letter-spacing:.05em;color:#fff6e4;padding:4px 10px;border-radius:99px;flex:none;background:var(--fzl),var(--fzd),var(--plum);outline:1.5px dashed var(--gold);outline-offset:-3px}
+.wrapped{display:flex;align-items:center;gap:10px;justify-content:center;margin-top:12px;font-size:15px;color:var(--lav)}
+.empty{padding:14px 16px;text-align:center;font-size:15.5px;line-height:1.35}
+.ph .stage .center-bean{position:relative;filter:url(#fuzz) drop-shadow(0 5px 5px rgba(20,4,30,.5));animation:bob 2.4s ease-in-out infinite}
+.claimed{display:flex;gap:10px;align-items:center;justify-content:center;min-height:70px;padding:12px 18px;font-family:var(--ff);font-weight:700;font-size:21px;color:#fff6e4;transform:rotate(-1deg)}
+.claimed.stk{--base:var(--pine);--thread:var(--gold);--edge:#1c5c30}
+.usnote{display:flex;gap:10px;align-items:center;padding:14px 16px;margin-bottom:4px;font-size:15.5px;line-height:1.3}
+.usnote.stk{--base:var(--honey);--thread:#fff3cf;--edge:#b9792a}
+.usnote b{display:block;font-family:var(--ff);font-weight:700;font-size:19px}
+.fatal{padding:22px 18px 20px;text-align:center;margin:18px 0 20px}
+.fatal h2{font-family:var(--ff);font-weight:700;font-size:30px;color:var(--red);margin:6px 0 6px}
+.fatal p{font-size:16.5px;line-height:1.35}
+.linkish{display:block;text-align:center;margin-top:16px;color:var(--gold);font-weight:900;font-size:16px;padding:12px;min-height:44px}
+.demo-tag{position:fixed;right:calc(8px + env(safe-area-inset-right));bottom:calc(6px + env(safe-area-inset-bottom));z-index:25;font-size:11px;color:#ffe9b8;font-weight:900;padding:2px 9px;border-radius:99px;background:var(--fzl),var(--plum);outline:1.5px dashed rgba(246,207,106,.7);outline-offset:-3px;opacity:.85}
+@media (max-width:370px){.ph h1{font-size:29px}.codebox .cb{width:56px;height:64px}.brand i{width:29px;height:37px;font-size:24px}.ph .stage{height:206px}.ph .bigcoin{width:150px;height:150px;font-size:36px}.ph .g .tk{font-size:18px}.ph .steal{min-width:82px;font-size:16px}.ph .btn{font-size:24px}}
+</style>
 </head>
 <body class="ph">
 <svg width="0" height="0" style="position:absolute"><filter id="fuzz" x="-8%" y="-8%" width="116%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/><feColorMatrix in="n" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 -.22" result="w"/><feComposite in="w" in2="d" operator="in" result="wf"/><feMerge><feMergeNode in="d"/><feMergeNode in="wf"/></feMerge></filter></svg>
+<div id="netpill" class="pill honey"><span class="dots"><i></i><i></i><i></i></span>Reconnecting...</div>
+<div id="toastp" class="pill"></div>
+<div id="fx"></div>
 <div class="wrap" id="app"></div>
 <script>
-const S=new URLSearchParams(location.search).get('s')||'turn';
+'use strict';
+/* ================= shared felt components (from the approved mockup) ================= */
 const INK='#3a1a45';
-const G={GOOGL:{c:'#4f8dff',r:31,o:'Maya',s:0},AAPL:{c:'#9aa3b8',r:12,o:'Rosa',s:0},TSLA:{c:'#ff4a5c',r:-9,o:'Kai',s:1},META:{c:'#3aa0ff',r:24,o:'Priya',s:1},AMZN:{c:'#ffa41c',r:7,o:'Dad',s:0},NVDA:{c:'#7cc40f',r:38,o:'Ben',s:2}};
-const B={Leo:{c:'#7fd3ff',f:'shock',h:'santa'},Ben:{c:'#8ff0d8',f:'smug',h:'burglar'},Rosa:{c:'#ffc48a',f:'granny',h:'bun'},Maya:{c:'#ff9fc7',f:'happy',h:'beanie',hc:'#59c8ff'},Priya:{c:'#c9a7ff',f:'happy',h:'beanie',hc:'#ff5d8f'},Dad:{c:'#ffb37a',f:'dad',h:'antlers'},Kai:{c:'#a6e86c',f:'meh',h:'elf'}};
-/* the same jelly beans as on the TV, as inline SVG */
-function bean(n,sz){const b=B[n];const st=`stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
+const HATS=['santa','beanie','bun','elf','antlers','burglar','party','crown'];
+const FACES=['shock','happy','granny','meh','dad','smug','happy','happy'];
+const HATC=['#59c8ff','#ff5d8f','#12b47e','#ffd23f'];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* jelly bean, same art as the TV. p = player {name,color,hat} */
+function bean(p,sz){const hi=((p&&p.hat)|0)%8;const b={c:(p&&p.color)||'#7fd3ff',f:FACES[hi],h:HATS[hi],hc:HATC[((p&&p.name)||'').length%4]};
+ const st=`stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
  const eye=(x,r,pr,dy=0)=>`<circle cx="${x}" cy="40" r="${r}" fill="#fff" ${st}/><circle cx="${x+.6}" cy="${40+dy}" r="${pr}" fill="${INK}"/>`;
  let f='';
  if(b.f==='happy')f=eye(24,6,3)+eye(40,6,3)+`<path d="M25 50q7 8 14 0z" fill="#8a1238" ${st}/>`;
@@ -113,48 +220,254 @@ function bean(n,sz){const b=B[n];const st=`stroke="${INK}" stroke-width="2" stro
  if(b.h==='beanie')h=`<circle cx="32" cy="7" r="5" fill="#fbf1d8" ${st}/><path d="M10 28c0-24 44-24 44 0z" fill="${b.hc}" ${st}/>`;
  if(b.h==='antlers')h=`<path d="M22 18l-6-12M18 11l-6 0M42 18l6-12M46 11l6 0" fill="none" stroke="#9a5a30" stroke-width="4.5" stroke-linecap="round"/>`;
  if(b.h==='elf')h=`<path d="M14 24L34 2l14 22z" fill="#2c8a4a" ${st}/><rect x="10" y="21" width="44" height="7" rx="3.5" fill="#c8323e" ${st}/><circle cx="34" cy="4" r="4" fill="#f6cf6a" ${st}/>`;
- return `<svg class="bean" width="${sz}" height="${sz*1.1}" viewBox="0 0 64 70"><ellipse cx="32" cy="43" rx="23.5" ry="25.5" fill="${b.c}"/><ellipse cx="32" cy="43" rx="20.5" ry="22.5" fill="none" stroke="rgba(58,26,69,.45)" stroke-width="1.3" stroke-dasharray="3 2.4" stroke-linecap="round"/>${f}${h}</svg>`}
+ if(b.h==='party')h=`<path d="M20 24L33 1l11 23z" fill="#ff7ab8" ${st}/><path d="M24 17l15-3M27 10l9-2" stroke="#fbf1d8" stroke-width="2.5" stroke-linecap="round"/><circle cx="33" cy="3" r="4" fill="#f6cf6a" ${st}/>`;
+ if(b.h==='crown')h=`<path d="M16 24l-2-15 9 7 9-11 9 11 9-7-2 15z" fill="#f6cf6a" ${st}/><circle cx="32" cy="18" r="3" fill="#c8323e" ${st}/>`;
+ return `<svg class="bean" width="${sz}" height="${(sz*1.1).toFixed(1)}" viewBox="0 0 64 70" aria-hidden="true"><ellipse cx="32" cy="43" rx="23.5" ry="25.5" fill="${esc(b.c)}"/><ellipse cx="32" cy="43" rx="20.5" ry="22.5" fill="none" stroke="rgba(58,26,69,.45)" stroke-width="1.3" stroke-dasharray="3 2.4" stroke-linecap="round"/>${f}${h}</svg>`}
 const FLAME='polygon('+Array.from({length:36},(_,i)=>{const a=i/36*Math.PI*2,r=i%2?43.5:50;return (50+Math.sin(a)*r).toFixed(1)+'% '+(50-Math.cos(a)*r).toFixed(1)+'%'}).join(',')+')';
-const coin=(t,big,hot)=>`<div class="${big?'bigcoin':'coin'}${hot?' hot':''}${t.length>4?' long':''}" style="--c:${G[t].c}">${hot?`<i class="flame" style="clip-path:${FLAME}"></i>`:''}<b>${t}</b></div>`;
-const pips=n=>`<span class="pips">${[0,1,2].map(k=>`<u class="${k<n?'on':''}"></u>`).join('')}</span>`;
+const coin=(g,big,hot)=>`<div class="${big?'bigcoin':'coin'}${hot?' hot':''}${g.ticker.length>4?' long':''}" style="--c:${esc(g.col||'#888')}">${hot?`<i class="flame" style="clip-path:${FLAME}"></i>`:''}<b>${esc(g.ticker)}</b></div>`;
+const pips=(n,m=3)=>`<span class="pips">${Array.from({length:m},(_,k)=>`<u class="${k<n?'on':''}"></u>`).join('')}</span>`;
 const pct=r=>`<span class="r ${r>=0?'up':'dn'}"><i class="tri ${r>=0?'up':'dn'}"></i>${Math.abs(r)}% 1Y</span>`;
-const hand=(s,fill='#fbf1d8')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24"><path d="M6 13V7.5a1.5 1.5 0 0 1 3 0V12M9 11V5.5a1.5 1.5 0 0 1 3 0V11M12 11V6.5a1.5 1.5 0 0 1 3 0V12M15 12V9a1.5 1.5 0 0 1 3 0v5.5c0 3.6-2.6 6.5-6.2 6.5-2.3 0-3.7-1-5-2.7L4.2 14.6a1.6 1.6 0 0 1 2.4-2.1L8 14" fill="${fill}" stroke="${INK}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const hand=(s,fill='#fbf1d8')=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 13V7.5a1.5 1.5 0 0 1 3 0V12M9 11V5.5a1.5 1.5 0 0 1 3 0V11M12 11V6.5a1.5 1.5 0 0 1 3 0V12M15 12V9a1.5 1.5 0 0 1 3 0v5.5c0 3.6-2.6 6.5-6.2 6.5-2.3 0-3.7-1-5-2.7L4.2 14.6a1.6 1.6 0 0 1 2.4-2.1L8 14" fill="${fill}" stroke="${INK}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const ringS=(n,tot)=>'<svg viewBox="0 0 100 100">'+Array.from({length:tot},(_,i)=>{const a=-Math.PI/2+(i+.5)/tot*2*Math.PI,d=.1,r=39,f=(t)=>(50+r*Math.cos(t)).toFixed(1)+' '+(50+r*Math.sin(t)).toFixed(1);return `<path d="M${f(a-d)}L${f(a+d)}" stroke="${i<n?'#c8323e':'rgba(90,44,18,.28)'}" stroke-width="${i<n?5:3.5}" stroke-linecap="round"/>`}).join('')+'</svg>';
-const head=(n,sub,timer)=>`<div class="top">${bean(n,46)}<div class="who">${n}<i>${sub}</i></div>${timer?`<div class="timer d">${ringS(15,20)}<span>${timer}</span></div>`:'<div class="logo d">STOCKJACK</div>'}</div>`;
-const app=document.getElementById('app');
+const GIFT_SVG=s=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="9.5" width="17" height="11" rx="1.5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="2.5" y="6.5" width="19" height="4" rx="1.2" fill="#fff" stroke="#3a1a45" stroke-width="1.6"/><path d="M12 6.5v14" stroke="#f6cf6a" stroke-width="2.6"/><path d="M12 6.5C10 3 6.5 3.5 7.5 5.6 8.3 7 12 6.5 12 6.5Zm0 0c2-3.5 5.5-3 4.5-.9C15.7 7 12 6.5 12 6.5Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.4"/></svg>`;
+const SHIELD=`<svg width="30" height="30" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#3a1a45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const CHECK=`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10" fill="#fbf1d8" stroke="#3a1a45" stroke-width="2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const KEY=`<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="12" r="5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8"/><circle cx="8" cy="12" r="1.6" fill="#3a1a45"/><path d="M13 12h8.5M18 12v3.2M21 12v2.4" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round"/></svg>`;
+const EMOTES=[['lol','😂','LOL'],['boo','👎','BOO'],['gasp','😱','GASP'],['love','😍','LOVE']];
+const money=v=>'$'+(+v||0).toFixed(2);
+const plural=(n,w)=>`${n} ${w}${n===1?'':'s'}`;
 
-if(S==='turn'){
- const rows=['GOOGL','META','AAPL','AMZN','TSLA','NVDA'].map(t=>{const g=G[t];const off=t==='NVDA';
-  return `<div class="g stk ${off?'off':''}">${coin(t)}<div class="info"><div class="tk">${t}${pct(g.r)}</div><div class="ow">${off?'Ben just took it':`${bean(g.o,20)}${g.o==='Rosa'?'Grandma Rosa':g.o} ${pips(g.s)}`}</div></div>
-  <div class="steal">${off?'NO<br>STEAL-BACKS':hand(20)+'STEAL'}</div></div>`}).join('');
- app.innerHTML=head('Leo','Turn 7 of 10 · your pick','22')+
- `<h1>Ben yoinked your <em>NVDA!</em></h1><div class="sub">Revenge time. Unwrap a mystery gift or rob somebody else.</div>
- <div style="margin-top:14px"><button class="btn"><svg width="44" height="44" viewBox="0 0 24 24"><rect x="3.5" y="9.5" width="17" height="11" rx="1.5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="2.5" y="6.5" width="19" height="4" rx="1.2" fill="#fff" stroke="#3a1a45" stroke-width="1.6"/><path d="M12 6.5v14" stroke="#f6cf6a" stroke-width="2.6"/><path d="M12 6.5C10 3 6.5 3.5 7.5 5.6 8.3 7 12 6.5 12 6.5Zm0 0c2-3.5 5.5-3 4.5-.9C15.7 7 12 6.5 12 6.5Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.4"/></svg><span><b>UNWRAP A GIFT</b><small>4 still wrapped · $10 of mystery stock</small></span></button></div>
- <div class="or">OR STEAL ONE</div><div class="list">${rows}</div>
- <div class="foot">Every gift is $10 of real stock. 3 steals and a gift locks.<br>Final values lock at the Jan 4 market open. Demo data.</div>`;
-}
-if(S==='hold'){
- app.innerHTML=head('Ben','Holding · Leo is picking')+
- `<h1>You've got <em>NVDA.</em> Hide it!</h1><div class="sub">Everybody saw that. Act casual.</div>
- <div class="stage"><div class="rays"></div>${coin('NVDA',1,1)}<div class="peek">${bean('Ben',92)}</div></div>
- <div class="meter stk"><div class="slots"><div class="sl">${hand(26)}</div><div class="sl">${hand(26)}</div><div class="sl e">${hand(26,'none')}</div></div><div class="tx"><b>1 STEAL LEFT</b>Stolen 2 of 3 times. Next thief keeps it for good.</div></div>
- <div class="stat"><div class="stk"><b>$10.00</b><span>GIFT VALUE</span></div><div class="stk"><b class="up"><i class="tri up" style="border-width:8px;border-bottom-width:14px"></i> 38%</b><span>LAST 12 MONTHS</span></div></div>
- <div class="note"><svg width="30" height="30" viewBox="0 0 24 24"><path d="M12 2.5 4 5.5v6c0 5 3.4 8.6 8 10 4.6-1.4 8-5 8-10v-6l-8-3Z" fill="#f6cf6a" stroke="#3a1a45" stroke-width="1.8" stroke-linejoin="round"/><path d="m8.5 12 2.5 2.5 4.5-5" fill="none" stroke="#3a1a45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>Leo can't steal it back this turn. 3 players still to go. If nobody grabs it, it's yours.</span></div>
- <div class="foot">Watch the TV. Your phone buzzes if someone grabs it.<br>Values lock at the Jan 4 market open. Demo data.</div>`;
-}
-if(S==='claim'){
+/* ================= app state ================= */
+const Q=new URLSearchParams(location.search);
+const PREVIEW=Q.get('s');
+const LS={get(k){try{return localStorage.getItem(k)}catch(e){return null}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}},del(k){try{localStorage.removeItem(k)}catch(e){}}};
+const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
+let CODE=cleanCode(Q.get('code'));
+let pid=null,S=null,ws=null,retry=0,fatal=false,lastEv=-1,deadline=0,pending=false,lastHtml='',joinInfo=null,claiming=false,shakeUntil=0,retryTimer=0;
+const app=document.getElementById('app');
+const $=s=>document.querySelector(s);
+const P=id=>S&&S.players.find(p=>p.id===id);
+const nm=id=>{const p=P(id);return p?p.name:'Someone'};
+const buzz=pat=>{try{navigator.vibrate&&navigator.vibrate(pat)}catch(e){}};
+
+function head(p,sub,timer){return `<div class="top">${bean(p,46)}<div class="who"><span>${esc(p.name)}</span><i>${sub}</i></div>${timer?`<div class="timer d" id="timer"><i id="tring" style="position:absolute;inset:0"></i><span id="tnum"></span></div>`:'<div class="logo d">STOCKJACK</div>'}</div>`}
+const emoteBar=()=>`<div class="emo-k">SEND A REACTION</div><div class="emotes">${EMOTES.map(([e,ic,l])=>`<button class="emo stk" data-act="emote" data-e="${e}" aria-label="${l}"><b>${ic}</b>${l}</button>`).join('')}</div>`;
+const brand=()=>`<div class="brand" aria-label="Stockjack">${'STOCKJACK'.split('').map((c,i)=>`<i style="--c:${['#c8323e','#eaa944','#2c8a4a','#e9799c','#6a3a9a'][i%5]}">${c}</i>`).join('')}</div>`;
+
+/* ================= screens ================= */
+function scrJoin(){
+ const name=LS.get('sj_name')||'';
+ return brand()+`<h1 style="text-align:center;margin-top:10px">Join the <em>gift swap!</em></h1><div class="sub" style="text-align:center">Type the code from the TV and pick a name.</div>
+ <form class="card stk" id="joinf" autocomplete="off" novalidate>
+  <label class="lbl" for="codein">ROOM CODE</label>
+  <div class="codebox" id="codebox">${[0,1,2,3].map(i=>`<div class="cb" data-i="${i}"></div>`).join('')}<input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="next" aria-label="Room code" value="${esc(CODE)}"></div>
+  <label class="lbl" for="namein">YOUR NAME</label>
+  <input class="txt" id="namein" maxlength="14" autocomplete="nickname" enterkeyhint="go" placeholder="Grandma Rosa" value="${esc(name)}">
+  <label class="chk"><input type="checkbox" id="usin"${LS.get('sj_us')==='1'?' checked':''}><span class="bx"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="#fff6e4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>I am a US person<small>You can play. Your gift goes back to the host at the end.</small></span></label>
+  <div class="err" id="joinerr" role="alert"></div>
+  <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>JOIN</b><small>No app, no wallet, no money needed</small></span></button>
+ </form>
+ <div class="foot">Players pay nothing. The host funds the gifts.<br>Testnet demo. 12-month moves are demo data.</div>`}
+
+function scrLobby(s,me){
+ const ps=s.players;
+ return head(me,`Room ${esc(s.code)} · lobby`)+`<h1>You're <em>in!</em></h1><div class="sub">Waiting for the host to start <span class="dots"><i></i><i></i><i></i></span></div>
+ <div class="stage sm"><div class="rays"></div><div class="center-bean">${bean(me,118)}</div></div>
+ <div class="pill pine">Find your bean on the TV</div>
+ <div class="crowd stk"><h3>${plural(ps.length,'player')} joined</h3>${ps.map(p=>`<div class="pp${p.id===me.id?' me':''}">${bean(p,40)}<span>${p.id===me.id?'You':esc(p.name)}</span></div>`).join('')}</div>
+ ${emoteBar()}
+ <div class="foot">Every gift is ${money(s.host.perGift)} of real stock, paid by the host.<br>Testnet demo. 12-month moves are demo data.</div>`}
+
+function lastAction(s){for(let i=s.events.length-1;i>=0;i--){const e=s.events[i];if(e.type==='steal'||e.type==='unwrap'||e.type==='start')return e}return null}
+
+function scrTurn(s,me){
+ const la=lastAction(s);const robbed=la&&la.type==='steal'&&la.from===me.id;
+ const wrapped=s.gifts.filter(g=>!g.open);
+ const opts=s.gifts.filter(g=>g.open&&g.owner&&g.owner!==me.id);
+ opts.sort((a,b)=>(a.locked-b.locked)||((a.id===s.noStealBack)-(b.id===s.noStealBack))||(b.ret-a.ret));
+ const rows=opts.map(g=>{const ow=P(g.owner)||{name:'?'};const nsb=g.id===s.noStealBack;const off=nsb||g.locked;
+  const who=nsb?`<span class="nm">${esc(ow.name)} just took it</span>`:`${bean(ow,20)}<span class="nm">${esc(ow.name)}</span> ${pips(g.steals,s.maxSteals)}`;
+  return `<div class="g stk ${off?'off':''}">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}${pct(g.ret)}</div><div class="ow">${who}</div></div>
+  ${off?`<div class="steal">${nsb?'No steal-back<br>this turn':'Locked'}</div>`:`<button class="steal" data-act="steal" data-gift="${g.id}"${pending?' disabled':''} aria-label="Steal ${esc(g.ticker)} from ${esc(ow.name)}">${hand(20)}STEAL</button>`}</div>`}).join('');
+ const h1=robbed?`${esc(nm(la.pid))} yoinked your <em>${esc(la.ticker)}!</em>`:`Your <em>turn!</em>`;
+ const sub=robbed?'Revenge time. Unwrap a mystery gift or rob somebody else.':opts.length?'Unwrap a mystery gift or steal one you like.':'Nothing to steal yet. Go unwrap a mystery gift!';
+ return head(me,`Turn ${s.round} of ${s.total} · your pick`,true)+`<h1 class="${Date.now()<shakeUntil?'shake':''}">${h1}</h1><div class="sub">${sub}</div>
+ ${wrapped.length?`<div style="margin-top:14px"><button class="btn" data-act="unwrap" data-gift="${wrapped[0].id}"${pending?' disabled':''}>${GIFT_SVG(44)}<span><b>UNWRAP A GIFT</b><small>${wrapped.length} still wrapped · ${money(s.host.perGift).replace('.00','')} of mystery stock</small></span></button></div>`:''}
+ ${opts.length?`<div class="or">${wrapped.length?'OR STEAL ONE':'STEAL ONE'}</div><div class="list">${rows}</div>`:''}
+ <div class="foot">Every gift is ${money(s.host.perGift).replace('.00','')} of real stock. ${s.maxSteals} steals and a gift locks.<br>Final values lock at the Jan 4 market open. 12-month moves are demo data.</div>`}
+
+function scrHold(s,me,g){
+ const left=Math.max(0,s.maxSteals-g.steals);const chooser=nm(s.chooser);
+ const toGo=s.players.filter(p=>!s.gifts.some(x=>x.owner===p.id)).length;
+ const slots=Array.from({length:s.maxSteals},(_,i)=>`<div class="sl${i<g.steals?'':' e'}">${hand(26,i<g.steals?'#fbf1d8':'none')}</div>`).join('');
+ const mt=g.locked?`<b>LOCKED</b>Locked. It is yours.`:`<b>${left} STEAL${left===1?'':'S'} LEFT</b>${g.steals?`Stolen ${g.steals} of ${s.maxSteals} times. `:'Nobody has stolen it yet. '}${left===1?'Next thief keeps it for good.':`After ${s.maxSteals} steals it locks.`}`;
+ const nsb=s.noStealBack===g.id;
+ const note=g.locked?`It is locked. Nobody can take it now. Sit back and enjoy the chaos.`:`${nsb?`${esc(chooser)} can't steal it back this turn. `:''}${plural(toGo,'player')} still to go. If nobody grabs it, it's yours.`;
+ const h1=g.locked?`<em>${esc(g.ticker)}</em> is yours!`:`You've got <em>${esc(g.ticker)}.</em> Hide it!`;
+ const sub=g.locked?'Locked. It is yours. Nobody can touch it.':g.steals?'Fresh loot. Everybody saw that. Act casual.':'Everybody saw that. Act casual.';
+ return head(me,`Holding · ${esc(chooser)} is picking`)+`<h1>${h1}</h1><div class="sub">${sub}</div>
+ <div class="stage"><div class="rays"></div>${coin(g,1,!g.locked&&g.steals>=s.maxSteals-1)}<div class="peek">${bean(me,92)}</div></div>
+ <div class="meter stk"><div class="slots">${slots}</div><div class="tx">${mt}</div></div>
+ <div class="stat"><div class="stk"><b>${money(s.host.perGift)}</b><span>GIFT VALUE</span></div><div class="stk"><b class="${g.ret>=0?'up':'dn'}"><i class="tri ${g.ret>=0?'up':'dn'}" style="border-width:8px;${g.ret>=0?'border-bottom-width:14px':'border-top-width:14px'}"></i> ${Math.abs(g.ret)}%</b><span>LAST 12 MONTHS</span></div></div>
+ <div class="note">${SHIELD}<span>${note}</span></div>
+ ${emoteBar()}
+ <div class="foot">Watch the TV. Your phone buzzes if someone grabs it.<br>Values lock at the Jan 4 market open. 12-month moves are demo data.</div>`}
+
+function upIn(s,me){const done=new Set(s.gifts.filter(g=>g.owner).map(g=>g.owner));const up=s.order.slice(Math.max(0,s.round)).filter(id=>!done.has(id)&&id!==s.chooser);const k=up.indexOf(me.id);return k<0?null:k+1}
+
+function scrWait(s,me){
+ const ch=P(s.chooser)||{name:'Someone'};const k=upIn(s,me);
+ const opened=s.gifts.filter(g=>g.open).sort((a,b)=>b.ret-a.ret);const wrapped=s.gifts.filter(g=>!g.open).length;
+ const rows=opened.map(g=>{const ow=P(g.owner)||{name:'?'};return `<div class="g stk">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}${pct(g.ret)}</div><div class="ow">${bean(ow,20)}<span class="nm">${esc(ow.name)}</span> ${pips(g.steals,s.maxSteals)}</div></div>${g.locked?'<span class="lockt">LOCKED</span>':''}</div>`}).join('');
+ return head(me,`Waiting · turn ${s.round} of ${s.total}`)+`<h1><em>${esc(ch.name)}</em> is picking</h1><div class="sub">Unwrap or steal? The suspense is unbearable.</div>
+ <div class="stage sm"><div class="rays"></div><div class="center-bean">${bean(ch,112)}</div></div>
+ <div class="pill pine">${k===1?'You are up next!':k?`You are up in ${k} turns`:'Hang tight, your turn is coming'}</div>
+ ${opened.length?`<div class="or">WHO HAS WHAT</div><div class="list wlist">${rows}</div>`:`<div class="note">${GIFT_SVG(30)}<span>Nothing opened yet. Every gift is still a mystery.</span></div>`}
+ <div class="wrapped">${GIFT_SVG(24)} ${plural(wrapped,'gift')} still wrapped</div>
+ ${emoteBar()}
+ <div class="foot">Watch the TV for the big reveals.<br>12-month moves are demo data.</div>`}
+
+const claimKey=()=>`sj_claimed_${CODE}_${pid}`;
+function funny(g){if(g.locked)return 'Three steals deep. Nobody can touch it now.';if(g.steals===0)return 'Nobody dared to steal it from you.';if(g.ret<0)return 'It went down this year. Only one way to go from here, right?';if(g.ret>=30)return 'Big mover. Everyone at this table is jealous.';return 'Smart pick. Or pure luck. We will never know.'}
+function scrEnd(s,me,g){
  const cf=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#f6cf6a','#c8323e','#2c8a4a','#59c8ff','#fbf1d8','#ff7ab8'][i%6]};animation-duration:${3+(i%5)*.7}s;animation-delay:${-(i%7)*.6}s"></i>`).join('');
- app.innerHTML=`<div class="confetti">${cf}</div>`+head('Rosa','Game over · 10 of 10 opened')+
- `<h1>You're taking home <em>AAPL!</em></h1><div class="sub">Nobody dared to steal from Grandma.</div>
- <div class="stage" style="height:206px"><div class="rays"></div>${coin('AAPL',1)}<div class="peek">${bean('Rosa',88)}</div></div>
+ const opened=s.gifts.filter(x=>x.open).length;
+ if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+`<h1>That's a <em>wrap!</em></h1><div class="sub">Thanks for playing. Check the TV for the final table.</div><a class="linkish" href="/">Back to menu</a>`;
+ const us=!!me.us;const claimed=LS.get(claimKey())==='1';
+ const action=us?`<div class="usnote stk">${GIFT_SVG(34)}<span><b>Your gift goes back to the host</b>Thanks for playing. Claims are not available to US persons.</span></div>`
+  :claimed?`<div class="claimed stk">${CHECK} Claimed (testnet demo)</div>`
+  :`<div class="ok">${CHECK}You can claim in your region</div><button class="btn gold" data-act="claim"${claiming?' disabled':''}>${KEY}<span><b>${claiming?'CLAIMING...':'CLAIM ON TESTNET'}</b><small>Testnet demo claim on Base Sepolia</small></span></button>`;
+ return `<div class="confetti">${cf}</div>`+head(me,`Game over · ${opened} of ${s.total} opened`)+
+ `<h1>You're taking home <em>${esc(g.ticker)}!</em></h1><div class="sub">${funny(g)}</div>
+ <div class="stage" style="height:206px"><div class="rays"></div>${coin(g,1)}<div class="peek">${bean(me,88)}</div></div>
  <div class="tagcard stk">
-  <div class="row"><span>Your gift</span><span>$10.00 of AAPL · 0.041 sh</span></div>
-  <div class="row"><span>From</span><span>Mom (host)</span></div>
-  <div class="row" style="border:none"><span>Fee</span><span>$0.00, paid by host</span></div></div>
- <div class="ok"><svg width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="#fbf1d8" stroke="#3a1a45" stroke-width="2"/><path d="m7.5 12.5 3 3 6-6.5" fill="none" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>You can claim in your region</div>
- <button class="btn gold"><svg width="34" height="34" viewBox="0 0 24 24"><circle cx="8" cy="12" r="5" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8"/><circle cx="8" cy="12" r="1.6" fill="#3a1a45"/><path d="M13 12h8.5M18 12v3.2M21 12v2.4" stroke="#3a1a45" stroke-width="2.4" stroke-linecap="round"/></svg><span><b>CLAIM WITH A PASSKEY</b><small>No seed phrase, no gas</small></span></button>
- <div class="foot">Lands in a wallet you control, on Base. Final value locks at the Jan 4 market open. Unclaimed gifts return to the host after 14 days.<br><b>Not available to US persons.</b> Demo data.</div>`;
+  <div class="row"><span>Your gift</span><span>${money(s.host.perGift)} of ${esc(g.ticker)}</span></div>
+  <div class="row"><span>Gifted by</span><span>${esc(s.host.name||'Host')} (host)</span></div>
+  <div class="row" style="border:none"><span>Fee</span><span>$0.00 paid by host</span></div></div>
+ ${action}
+ <div class="foot">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days. Fees paid by host.<br><b>Not available to US persons.</b> Testnet demo. 12-month moves are demo data.</div>`}
+
+const FATAL={'No room with that code':c=>`We could not find room ${esc(c)}. Check the code on the TV.`,'Room is full (12 max)':()=>'This room is full. 12 players max.'};
+function scrFatal(msg){return brand()+`<div class="fatal stk">${bean({name:'x',color:'#c9a7ff',hat:3},70)}<h2>Oh no!</h2><p>${msg}</p></div>
+ <a class="btn" href="/">${GIFT_SVG(40)}<span><b>Back to menu</b></span></a><a class="linkish" href="phone.html">Try another code</a>`}
+
+/* ================= render loop ================= */
+function view(){
+ if(fatal)return scrFatal(fatal);
+ if(!S||!pid)return null;
+ const me=P(pid);if(!me)return null;
+ const g=S.gifts.find(x=>x.owner===pid);
+ if(S.phase==='lobby')return scrLobby(S,me);
+ if(S.phase==='end')return scrEnd(S,me,g);
+ if(S.chooser===pid)return scrTurn(S,me);
+ if(g)return scrHold(S,me,g);
+ return scrWait(S,me);
 }
+function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){app.innerHTML=h;lastHtml=h;window.scrollTo({top:0})}tickTimer()}
+function tickTimer(){const t=$('#timer');if(!t||!S)return;const ms=Math.max(0,deadline-Date.now());const sec=Math.ceil(ms/1000);
+ const n=Math.ceil(ms/(S.turnMs||30000)*20);if(t.dataset.n!=n){$('#tring').innerHTML=ringS(n,20);t.dataset.n=n}
+ $('#tnum').textContent=sec;t.classList.toggle('low',sec<=5)}
+setInterval(tickTimer,250);
+function toast(msg,ms=2600){const t=$('#toastp');t.textContent=msg;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),ms)}
+function floatEmote(ev){const e=EMOTES.find(x=>x[0]===ev.e);if(!e)return;const p=P(ev.pid);const d=document.createElement('div');d.className='fl';
+ d.style.left=(8+Math.random()*48)+'%';d.innerHTML=`${bean(p||{},34)}<div class="bubble">${e[1]} ${esc(p?(p.id===pid?'You':p.name):'')}</div>`;$('#fx').appendChild(d);setTimeout(()=>d.remove(),2700)}
+
+function onState(s){
+ const prev=S;S=s;deadline=Date.now()+(s.msLeft||0);window.__S=s;
+ const first=lastEv<0;
+ for(const ev of s.events){if(ev.id<=lastEv)continue;if(first)continue;
+  if(ev.type==='emote')floatEmote(ev);
+  if(ev.type==='steal'&&ev.from===pid){buzz([260,90,260]);shakeUntil=Date.now()+1100}
+  if(ev.type==='steal'&&ev.pid===pid)buzz(60);
+ }
+ lastEv=Math.max(lastEv,...s.events.map(e=>e.id),0);
+ if(s.phase==='play'&&s.chooser===pid&&(!prev||prev.chooser!==pid))buzz([90,50,90]);
+ pending=false;
+ if(pid&&!P(pid)){fatal='You are not in this room anymore. Maybe the host removed you.';LS.del('sj_pid_'+CODE);if(ws)try{ws.close()}catch(e){}}
+ render();
+}
+
+/* ================= network ================= */
+function wsURL(){const q=new URLSearchParams({role:'phone',code:CODE,name:joinInfo.name});if(joinInfo.us)q.set('us','1');if(pid)q.set('pid',pid);return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?'+q}
+function connect(){
+ clearTimeout(retryTimer);if(fatal)return;
+ const sock=new WebSocket(wsURL());ws=sock;
+ sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
+  if(m.t==='hello'){pid=m.pid;LS.set('sj_pid_'+CODE,pid);retry=0;$('#netpill').classList.remove('on')}
+  else if(m.t==='state'){$('#netpill').classList.remove('on');onState(m.s)}
+  else if(m.t==='error'){
+   if(m.fatal){fatal=(FATAL[m.err]?FATAL[m.err](CODE):esc(m.err));LS.del('sj_pid_'+CODE);$('#netpill').classList.remove('on');lastHtml='';render()}
+   else{pending=false;toast(m.err==='Not your turn'?'Hold on, it is not your turn anymore':m.err);render()}}};
+ sock.onclose=()=>{if(sock!==ws||fatal)return;$('#netpill').classList.add('on');const d=Math.min(8000,600*2**retry++);retryTimer=setTimeout(connect,d)};
+}
+function send(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}toast('Not connected yet. Hang on.');return false}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&joinInfo&&!fatal&&(!ws||ws.readyState>1)){retry=0;connect()}});
+
+/* The real Base Sepolia claim gets wired here later. Return {ok, tx}. */
+async function claim(){await new Promise(r=>setTimeout(r,700));return {ok:true,tx:null,demo:true}}
+
+app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if(!b||b.disabled)return;const act=b.dataset.act;
+ if(act==='unwrap'||act==='steal'){if(pending)return;if(PREVIEW){toast('Preview mode');return}if(send({t:act,gift:+b.dataset.gift})){pending=true;render()}}
+ else if(act==='emote'){b.classList.remove('sent');void b.offsetWidth;b.classList.add('sent');if(PREVIEW)floatEmote({e:b.dataset.e,pid});else send({t:'emote',e:b.dataset.e})}
+ else if(act==='claim'){if(claiming)return;claiming=true;render();const r=await claim().catch(()=>({ok:false}));claiming=false;if(r&&r.ok)LS.set(claimKey(),'1');else toast('Claim failed. Try again.');render()}
+});
+
+/* ================= join screen ================= */
+function showJoin(err){
+ app.innerHTML=scrJoin();lastHtml='';
+ const ci=$('#codein'),boxes=[...document.querySelectorAll('.cb')],ni=$('#namein'),errEl=$('#joinerr');
+ const paint=()=>{const v=cleanCode(ci.value);if(ci.value!==v)ci.value=v;boxes.forEach((b,i)=>{b.textContent=v[i]||'';b.classList.toggle('cur',document.activeElement===ci&&i===Math.min(v.length,3))})};
+ ci.addEventListener('input',()=>{paint();errEl.textContent='';if(ci.value.length===4&&!ni.value)ni.focus()});
+ ci.addEventListener('focus',paint);ci.addEventListener('blur',paint);
+ ci.addEventListener('keyup',paint);
+ paint();if(err)errEl.textContent=err;
+ $('#joinf').addEventListener('submit',async ev=>{ev.preventDefault();errEl.textContent='';
+  const code=cleanCode(ci.value),name=ni.value.trim(),us=$('#usin').checked;
+  if(code.length!==4){errEl.textContent='The room code has 4 letters. Check the TV.';ci.focus();return}
+  if(!name){errEl.textContent='Pick a name so everyone knows who to blame.';ni.focus();return}
+  if(PREVIEW){errEl.textContent='Preview mode. Joining is off here.';return}
+  const btn=$('#joinbtn');btn.disabled=true;btn.querySelector('b').textContent='JOINING...';
+  try{const r=await fetch('/api/room/'+code,{cache:'no-store'});const j=await r.json().catch(()=>({}));
+   if(!r.ok||!j.ok){errEl.textContent=`No room called ${code}. Check the code on the TV.`;}
+   else if(j.phase!=='lobby'&&!LS.get('sj_pid_'+code)){errEl.textContent='This game already started. Ask the host for the next round.';}
+   else if(j.players>=12&&!LS.get('sj_pid_'+code)){errEl.textContent='This room is full. 12 players max.';}
+   else{LS.set('sj_name',name);LS.set('sj_us',us?'1':'0');CODE=code;pid=LS.get('sj_pid_'+code);joinInfo={name,us};
+    history.replaceState(null,'','phone.html?code='+code);app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Joining room ${code} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
+  }catch(x){errEl.textContent='Could not reach the game. Check your connection and try again.'}
+  btn.disabled=false;btn.querySelector('b').textContent='JOIN';});
+}
+
+/* ================= preview mode (?s=join|lobby|turn|hold|wait|claim) ================= */
+function sample(kind){
+ const mk=(id,name,color,hat,bot=false)=>({id,name,color,bot,connected:true,hat,us:false});
+ const players=[mk('leo','Leo','#7fd3ff',0),mk('maya','Maya','#f59ac0',1),mk('rosa','Grandma Rosa','#ffd166',2),mk('kai','Kai','#a3e07a',3,true),mk('dad','Dad','#ffb37a',4),mk('ben','Ben','#9ef0de',5),mk('priya','Priya','#c9a7ff',1),mk('sam','Sam','#b8c4ff',6),mk('zoe','Zoe','#ff9aa2',6),mk('mom','Mom','#ffe08a',7)];
+ const ST={GOOGL:['#4f8dff',31],AAPL:['#e3e6ee',12],TSLA:['#ff4a5c',-9],META:['#2f7bff',24],AMZN:['#ff9f1c',7],NVDA:['#76b900',38]};
+ const og=(id,t,owner,steals=0,locked=false)=>({id,open:true,ticker:t,name:t,col:ST[t][0],ret:ST[t][1],owner,steals,locked,wrap:['#c8323e','#f2b632']});
+ const wr=id=>({id,open:false,wrap:['#2f8a4c','#f0d9a8']});
+ const base={code:'JX4K',phase:'play',round:7,total:10,chooser:'leo',msLeft:22000,turnMs:30000,noStealBack:5,maxSteals:3,host:{name:'Mom',perGift:10,funded:true,chain:'base-sepolia'},players,order:['maya','rosa','kai','priya','dad','ben','leo','sam','zoe','mom'],
+  gifts:[og(0,'GOOGL','maya'),og(1,'META','priya',1),og(2,'AAPL','rosa'),og(3,'AMZN','dad'),og(4,'TSLA','kai',1),og(5,'NVDA','ben',2),wr(6),wr(7),wr(8),wr(9)],
+  events:[{id:40,type:'steal',pid:'ben',from:'leo',gift:5,ticker:'NVDA',locked:false}]};
+ if(kind==='turn')return ['leo',base];
+ if(kind==='hold')return ['ben',{...base,chooser:'leo'}];
+ if(kind==='wait')return ['sam',{...base,chooser:'leo',noStealBack:5}];
+ if(kind==='lobby')return ['leo',{...base,phase:'lobby',round:0,chooser:null,msLeft:0,order:[],gifts:[],events:[],players:players.slice(0,7)}];
+ if(kind==='claim'||kind==='end'){const gifts=['GOOGL','META','AAPL','AMZN','TSLA','NVDA'].map((t,i)=>og(i,t,['maya','priya','rosa','dad','kai','ben'][i],[0,1,0,0,1,3][i],i===5));
+  ['leo','sam','zoe','mom'].forEach((o,i)=>gifts.push({...og(6+i,['GOOGL','AMZN','META','AAPL'][i],o),ticker:['MSFT','NFLX','COIN','DIS'][i],col:['#00a4ef','#e50914','#1652f0','#113ccf'][i],ret:[15,41,52,5][i]}));
+  return ['rosa',{...base,phase:'end',chooser:null,msLeft:0,round:10,gifts,events:[]}]}
+ return null;
+}
+
+/* ================= boot ================= */
+(function boot(){
+ if(PREVIEW){document.body.insertAdjacentHTML('beforeend','<div class="demo-tag">preview</div>');
+  if(PREVIEW==='join'){showJoin();return}
+  const r=sample(PREVIEW)||sample('turn');pid=r[0];CODE=r[1].code;lastEv=999;onState(r[1]);return}
+ const stored=CODE&&LS.get('sj_pid_'+CODE);const name=LS.get('sj_name');
+ if(CODE&&stored&&name){pid=stored;joinInfo={name,us:LS.get('sj_us')==='1'};app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Reconnecting to ${CODE} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
+ showJoin();
+ if(CODE){fetch('/api/room/'+CODE,{cache:'no-store'}).then(r=>r.json()).then(j=>{const e=$('#joinerr');if(!e)return;if(!j.ok)e.textContent=`No room called ${CODE}. Check the code on the TV.`;else if(j.phase!=='lobby')e.textContent='This game already started. Ask the host for the next round.'}).catch(()=>{});
+  setTimeout(()=>{const n=$('#namein');if(n&&!n.value)n.focus()},50)}
+})();
 </script>
 </body>
 </html>
