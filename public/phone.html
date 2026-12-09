@@ -327,7 +327,7 @@ function scrWait(s,me){
  ${emoteBar()}
  <div class="foot">Watch the TV for the big reveals.<br>12-month moves are demo data.</div>`}
 
-const claimKey=()=>`sj_claimed_${CODE}_${pid}`;
+const claimKey=()=>{const k=(S&&S.order||[]).join()+'|'+(S&&S.gifts||[]).map(g=>g.ticker||'').join();let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return `sj_claimed_${CODE}_${pid}_${(h>>>0).toString(36)}`};
 function funny(g){if(g.locked)return 'Three steals deep. Nobody can touch it now.';if(g.steals===0)return 'Nobody dared to steal it from you.';if(g.ret<0)return 'It went down this year. Only one way to go from here, right?';if(g.ret>=30)return 'Big mover. Everyone at this table is jealous.';return 'Smart pick. Or pure luck. We will never know.'}
 function scrEnd(s,me,g){
  const cf=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#f6cf6a','#c8323e','#2c8a4a','#59c8ff','#fbf1d8','#ff7ab8'][i%6]};animation-duration:${3+(i%5)*.7}s;animation-delay:${-(i%7)*.6}s"></i>`).join('');
