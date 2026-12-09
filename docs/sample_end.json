@@ -1,0 +1,280 @@
+{
+ "code": "JX4K",
+ "phase": "end",
+ "round": 8,
+ "total": 8,
+ "chooser": null,
+ "msLeft": 0,
+ "turnMs": 30000,
+ "noStealBack": null,
+ "maxSteals": 3,
+ "host": {
+  "name": "Host",
+  "perGift": 10,
+  "funded": false,
+  "chain": "base-sepolia"
+ },
+ "players": [
+  {
+   "id": "p0",
+   "name": "Leo",
+   "color": "#7fd3ff",
+   "bot": false,
+   "connected": true,
+   "hat": 0,
+   "us": false
+  },
+  {
+   "id": "p1",
+   "name": "Maya",
+   "color": "#f59ac0",
+   "bot": false,
+   "connected": true,
+   "hat": 1,
+   "us": false
+  },
+  {
+   "id": "p2",
+   "name": "Grandma Rosa",
+   "color": "#ffd166",
+   "bot": false,
+   "connected": true,
+   "hat": 2,
+   "us": false
+  },
+  {
+   "id": "p3",
+   "name": "Kai",
+   "color": "#a3e07a",
+   "bot": true,
+   "connected": true,
+   "hat": 3,
+   "us": false
+  },
+  {
+   "id": "p4",
+   "name": "Priya",
+   "color": "#c9a7ff",
+   "bot": true,
+   "connected": true,
+   "hat": 4,
+   "us": false
+  },
+  {
+   "id": "p5",
+   "name": "Dad",
+   "color": "#ffb37a",
+   "bot": true,
+   "connected": true,
+   "hat": 5,
+   "us": false
+  },
+  {
+   "id": "p6",
+   "name": "Ben",
+   "color": "#9ef0de",
+   "bot": true,
+   "connected": true,
+   "hat": 6,
+   "us": false
+  },
+  {
+   "id": "p7",
+   "name": "Zoe",
+   "color": "#ff9aa2",
+   "bot": true,
+   "connected": true,
+   "hat": 7,
+   "us": false
+  }
+ ],
+ "order": [
+  "p3",
+  "p7",
+  "p6",
+  "p1",
+  "p2",
+  "p0",
+  "p4",
+  "p5"
+ ],
+ "gifts": [
+  {
+   "id": 0,
+   "open": true,
+   "ticker": "COIN",
+   "name": "Coinbase",
+   "col": "#1652f0",
+   "ret": 52,
+   "owner": "p4",
+   "steals": 1,
+   "locked": false,
+   "wrap": [
+    "#c8323e",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 1,
+   "open": true,
+   "ticker": "AAPL",
+   "name": "Apple",
+   "col": "#e3e6ee",
+   "ret": 12,
+   "owner": "p3",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#2f8a4c",
+    "#f0d9a8"
+   ]
+  },
+  {
+   "id": 2,
+   "open": true,
+   "ticker": "NFLX",
+   "name": "Netflix",
+   "col": "#e50914",
+   "ret": 41,
+   "owner": "p5",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#6a3a9a",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 3,
+   "open": true,
+   "ticker": "GOOGL",
+   "name": "Alphabet",
+   "col": "#4f8dff",
+   "ret": 31,
+   "owner": "p2",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#e98aa6",
+    "#f0d9a8"
+   ]
+  },
+  {
+   "id": 4,
+   "open": true,
+   "ticker": "NKE",
+   "name": "Nike",
+   "col": "#f5f5f5",
+   "ret": -14,
+   "owner": "p7",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#2c4fa8",
+    "#e98aa6"
+   ]
+  },
+  {
+   "id": 5,
+   "open": true,
+   "ticker": "MSFT",
+   "name": "Microsoft",
+   "col": "#00a4ef",
+   "ret": 15,
+   "owner": "p1",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#f2b632",
+    "#c8323e"
+   ]
+  },
+  {
+   "id": 6,
+   "open": true,
+   "ticker": "AMZN",
+   "name": "Amazon",
+   "col": "#ff9f1c",
+   "ret": 7,
+   "owner": "p6",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#c8323e",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 7,
+   "open": true,
+   "ticker": "NVDA",
+   "name": "Nvidia",
+   "col": "#76b900",
+   "ret": 38,
+   "owner": "p0",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#2f8a4c",
+    "#f0d9a8"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "type": "unwrap",
+   "pid": "p6",
+   "gift": 6,
+   "ticker": "AMZN",
+   "id": 12
+  },
+  {
+   "type": "unwrap",
+   "pid": "p1",
+   "gift": 5,
+   "ticker": "MSFT",
+   "id": 13
+  },
+  {
+   "type": "unwrap",
+   "pid": "p2",
+   "gift": 3,
+   "ticker": "GOOGL",
+   "id": 14
+  },
+  {
+   "type": "unwrap",
+   "pid": "p0",
+   "gift": 7,
+   "ticker": "NVDA",
+   "id": 15
+  },
+  {
+   "type": "steal",
+   "pid": "p4",
+   "from": "p7",
+   "gift": 0,
+   "ticker": "COIN",
+   "locked": false,
+   "id": 16
+  },
+  {
+   "type": "unwrap",
+   "pid": "p7",
+   "gift": 4,
+   "ticker": "NKE",
+   "id": 17
+  },
+  {
+   "type": "unwrap",
+   "pid": "p5",
+   "gift": 2,
+   "ticker": "NFLX",
+   "id": 18
+  },
+  {
+   "type": "end",
+   "id": 19
+  }
+ ]
+}

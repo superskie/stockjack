@@ -47,7 +47,7 @@ export function addPlayer(room, { id, name, bot = false, us = false }) {
   let n = name, k = 2; while (taken.has(n.toLowerCase())) n = `${name} ${k++}`;
   const used = new Set(room.players.map(p => p.color));
   const color = BEAN_COLORS.find(c => !used.has(c)) || BEAN_COLORS[room.players.length % BEAN_COLORS.length];
-  const p = { id, name: n, color, bot, us: !!us, connected: !bot, hat: room.players.length % 8 };
+  const p = { id, name: n, color, bot, us: !!us, connected: true, hat: room.players.length % 8 };
   room.players.push(p);
   pushEv(room, { type: 'join', pid: id });
   return { player: p };

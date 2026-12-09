@@ -1,0 +1,235 @@
+{
+ "code": "JX4K",
+ "phase": "play",
+ "round": 4,
+ "total": 8,
+ "chooser": "p1",
+ "msLeft": 21000,
+ "turnMs": 30000,
+ "noStealBack": null,
+ "maxSteals": 3,
+ "host": {
+  "name": "Host",
+  "perGift": 10,
+  "funded": false,
+  "chain": "base-sepolia"
+ },
+ "players": [
+  {
+   "id": "p0",
+   "name": "Leo",
+   "color": "#7fd3ff",
+   "bot": false,
+   "connected": true,
+   "hat": 0,
+   "us": false
+  },
+  {
+   "id": "p1",
+   "name": "Maya",
+   "color": "#f59ac0",
+   "bot": false,
+   "connected": true,
+   "hat": 1,
+   "us": false
+  },
+  {
+   "id": "p2",
+   "name": "Grandma Rosa",
+   "color": "#ffd166",
+   "bot": false,
+   "connected": true,
+   "hat": 2,
+   "us": false
+  },
+  {
+   "id": "p3",
+   "name": "Kai",
+   "color": "#a3e07a",
+   "bot": true,
+   "connected": true,
+   "hat": 3,
+   "us": false
+  },
+  {
+   "id": "p4",
+   "name": "Priya",
+   "color": "#c9a7ff",
+   "bot": true,
+   "connected": true,
+   "hat": 4,
+   "us": false
+  },
+  {
+   "id": "p5",
+   "name": "Dad",
+   "color": "#ffb37a",
+   "bot": true,
+   "connected": true,
+   "hat": 5,
+   "us": false
+  },
+  {
+   "id": "p6",
+   "name": "Ben",
+   "color": "#9ef0de",
+   "bot": true,
+   "connected": true,
+   "hat": 6,
+   "us": false
+  },
+  {
+   "id": "p7",
+   "name": "Zoe",
+   "color": "#ff9aa2",
+   "bot": true,
+   "connected": true,
+   "hat": 7,
+   "us": false
+  }
+ ],
+ "order": [
+  "p3",
+  "p7",
+  "p6",
+  "p1",
+  "p2",
+  "p0",
+  "p4",
+  "p5"
+ ],
+ "gifts": [
+  {
+   "id": 0,
+   "open": true,
+   "ticker": "COIN",
+   "name": "Coinbase",
+   "col": "#1652f0",
+   "ret": 52,
+   "owner": "p7",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#c8323e",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 1,
+   "open": true,
+   "ticker": "AAPL",
+   "name": "Apple",
+   "col": "#e3e6ee",
+   "ret": 12,
+   "owner": "p3",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#2f8a4c",
+    "#f0d9a8"
+   ]
+  },
+  {
+   "id": 2,
+   "open": false,
+   "wrap": [
+    "#6a3a9a",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 3,
+   "open": false,
+   "wrap": [
+    "#e98aa6",
+    "#f0d9a8"
+   ]
+  },
+  {
+   "id": 4,
+   "open": false,
+   "wrap": [
+    "#2c4fa8",
+    "#e98aa6"
+   ]
+  },
+  {
+   "id": 5,
+   "open": false,
+   "wrap": [
+    "#f2b632",
+    "#c8323e"
+   ]
+  },
+  {
+   "id": 6,
+   "open": true,
+   "ticker": "AMZN",
+   "name": "Amazon",
+   "col": "#ff9f1c",
+   "ret": 7,
+   "owner": "p6",
+   "steals": 0,
+   "locked": false,
+   "wrap": [
+    "#c8323e",
+    "#f2b632"
+   ]
+  },
+  {
+   "id": 7,
+   "open": false,
+   "wrap": [
+    "#2f8a4c",
+    "#f0d9a8"
+   ]
+  }
+ ],
+ "events": [
+  {
+   "type": "join",
+   "pid": "p4",
+   "id": 5
+  },
+  {
+   "type": "join",
+   "pid": "p5",
+   "id": 6
+  },
+  {
+   "type": "join",
+   "pid": "p6",
+   "id": 7
+  },
+  {
+   "type": "join",
+   "pid": "p7",
+   "id": 8
+  },
+  {
+   "type": "start",
+   "id": 9
+  },
+  {
+   "type": "unwrap",
+   "pid": "p3",
+   "gift": 1,
+   "ticker": "AAPL",
+   "id": 10
+  },
+  {
+   "type": "unwrap",
+   "pid": "p7",
+   "gift": 0,
+   "ticker": "COIN",
+   "id": 11
+  },
+  {
+   "type": "unwrap",
+   "pid": "p6",
+   "gift": 6,
+   "ticker": "AMZN",
+   "id": 12
+  }
+ ]
+}

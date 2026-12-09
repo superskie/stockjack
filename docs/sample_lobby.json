@@ -1,0 +1,135 @@
+{
+ "code": "JX4K",
+ "phase": "lobby",
+ "round": 0,
+ "total": 8,
+ "chooser": null,
+ "msLeft": 0,
+ "turnMs": 30000,
+ "noStealBack": null,
+ "maxSteals": 3,
+ "host": {
+  "name": "Host",
+  "perGift": 10,
+  "funded": false,
+  "chain": "base-sepolia"
+ },
+ "players": [
+  {
+   "id": "p0",
+   "name": "Leo",
+   "color": "#7fd3ff",
+   "bot": false,
+   "connected": true,
+   "hat": 0,
+   "us": false
+  },
+  {
+   "id": "p1",
+   "name": "Maya",
+   "color": "#f59ac0",
+   "bot": false,
+   "connected": true,
+   "hat": 1,
+   "us": false
+  },
+  {
+   "id": "p2",
+   "name": "Grandma Rosa",
+   "color": "#ffd166",
+   "bot": false,
+   "connected": true,
+   "hat": 2,
+   "us": false
+  },
+  {
+   "id": "p3",
+   "name": "Kai",
+   "color": "#a3e07a",
+   "bot": true,
+   "connected": true,
+   "hat": 3,
+   "us": false
+  },
+  {
+   "id": "p4",
+   "name": "Priya",
+   "color": "#c9a7ff",
+   "bot": true,
+   "connected": true,
+   "hat": 4,
+   "us": false
+  },
+  {
+   "id": "p5",
+   "name": "Dad",
+   "color": "#ffb37a",
+   "bot": true,
+   "connected": true,
+   "hat": 5,
+   "us": false
+  },
+  {
+   "id": "p6",
+   "name": "Ben",
+   "color": "#9ef0de",
+   "bot": true,
+   "connected": true,
+   "hat": 6,
+   "us": false
+  },
+  {
+   "id": "p7",
+   "name": "Zoe",
+   "color": "#ff9aa2",
+   "bot": true,
+   "connected": true,
+   "hat": 7,
+   "us": false
+  }
+ ],
+ "order": [],
+ "gifts": [],
+ "events": [
+  {
+   "type": "join",
+   "pid": "p0",
+   "id": 1
+  },
+  {
+   "type": "join",
+   "pid": "p1",
+   "id": 2
+  },
+  {
+   "type": "join",
+   "pid": "p2",
+   "id": 3
+  },
+  {
+   "type": "join",
+   "pid": "p3",
+   "id": 4
+  },
+  {
+   "type": "join",
+   "pid": "p4",
+   "id": 5
+  },
+  {
+   "type": "join",
+   "pid": "p5",
+   "id": 6
+  },
+  {
+   "type": "join",
+   "pid": "p6",
+   "id": 7
+  },
+  {
+   "type": "join",
+   "pid": "p7",
+   "id": 8
+  }
+ ]
+}
