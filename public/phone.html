@@ -221,7 +221,7 @@ button[disabled]{pointer-events:none}
 .hint{text-align:center;font-size:14.5px;color:var(--gold);font-weight:900;margin-top:14px;line-height:1.3}
 .ph .btn[disabled]{filter:saturate(.35) brightness(.85);opacity:.75}
 .tvlink{display:block;text-align:center;margin:16px auto 0;color:var(--lav);font-size:14px;line-height:1.4;padding:10px 6px;min-height:44px}
-.tvlink a{color:var(--gold);font-weight:900;word-break:break-all}
+.tvlink a{display:inline-flex;align-items:center;min-height:44px;padding:0 6px;color:var(--gold);font-weight:900;word-break:break-all}
 /* the table: everyone in turn order */
 .tbl{--base:var(--pine);--thread:var(--gold);--edge:#1c5c30;color:#fff6e4;padding:12px 10px 12px;margin:14px 0 6px}
 .tbl .th{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 8px 8px;font-family:var(--ff);font-weight:700;font-size:17px;letter-spacing:.05em;color:var(--gold);text-shadow:0 2px 0 rgba(20,40,20,.5)}
@@ -267,12 +267,12 @@ button[disabled]{pointer-events:none}
 #evt.f-honey .tx b em,#evt.stk:not(.f-red):not(.f-pine) .tx b em{color:var(--red2)}
 #evt small{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:14px;font-weight:900;margin-top:3px;opacity:.95}
 #evt .r{font-size:14.5px}
-#evt .yk{position:absolute;right:-12px;top:-22px;width:104px;height:72px;display:grid;place-items:center;transform:rotate(12deg) scale(0);filter:drop-shadow(0 2px 1px rgba(20,4,30,.4)) drop-shadow(0 6px 6px rgba(20,4,30,.4))}
+#evt .yk{position:absolute;right:-6px;top:-20px;width:100px;height:70px;display:grid;place-items:center;transform:rotate(12deg) scale(0);filter:drop-shadow(0 2px 1px rgba(20,4,30,.4)) drop-shadow(0 6px 6px rgba(20,4,30,.4))}
 #evt.on .yk{animation:yk .7s .1s forwards}
 @keyframes yk{0%{transform:rotate(12deg) scale(0)}60%{transform:rotate(-6deg) scale(1.2)}100%{transform:rotate(8deg) scale(1)}}
 #evt .yk i{position:absolute;inset:0;clip-path:var(--star);background:var(--fzl),var(--fzd),#7c1420}
 #evt .yk i+i{inset:5px;background:var(--fzl),var(--fzd),radial-gradient(circle at 50% 30%,#ffdc8c,var(--honey) 70%)}
-#evt .yk span{position:relative;font-family:var(--ff);font-weight:700;font-size:21px;color:var(--red);text-shadow:0 1px 0 #ff9a9a,0 2px 0 #6e101c}
+#evt .yk span{position:relative;font-family:var(--ff);font-weight:700;font-size:18px;color:var(--red);text-shadow:0 1px 0 #ff9a9a,0 2px 0 #6e101c}
 #evt.yo .tx{padding-right:62px}
 /* finale list */
 .fin{padding:14px 14px 10px;margin:16px 0 14px}
@@ -574,6 +574,9 @@ function connect(){
  sock.onclose=()=>{if(sock!==ws||fatal)return;$('#netpill').classList.add('on');const d=Math.min(8000,600*2**retry++);retryTimer=setTimeout(connect,d)};
 }
 function send(o){if(ws&&ws.readyState===1){ws.send(JSON.stringify(o));return true}toast('Not connected yet. Hang on.');return false}
+/* back/forward cache can keep a socket open on a hidden page: close it so others see the host is away */
+addEventListener('pagehide',e=>{if(e.persisted&&ws){const w=ws;ws=null;try{w.close()}catch(x){}}});
+addEventListener('pageshow',e=>{if(e.persisted&&joinInfo&&!fatal&&(!ws||ws.readyState>1)){retry=0;connect()}});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&joinInfo&&!fatal&&(!ws||ws.readyState>1)){retry=0;connect()}});
 
 /* The real Base Sepolia claim gets wired here later. Return {ok, tx}. */
@@ -607,13 +610,13 @@ function queueEv(ev,prev){if(!['unwrap','steal','start'].includes(ev.type))retur
  if(ev.type==='unwrap')evQ.push({cls:'',ic:`<div class="ic rv"><span class="gf">${GIFT_SVG(48)}</span>${coin(g)}</div>`,b:`${esc(who(ev.pid))} unwrapped <em>${esc(g.ticker)}</em>`,sm:`${pct(g.ret)} <span>${esc(g.name||'')}</span>`,seat:ev.pid});
  if(ev.type==='steal'){evQ.push({cls:'f-red yo',ic:`<div class="ic sw">${coin(g)}</div>`,b:`${esc(who(ev.pid))} stole <em>${esc(g.ticker)}</em> from ${ev.from===pid?'you':esc(nm(ev.from))}!`,sm:ev.from===pid?'Your turn to get revenge.':`${esc(who(ev.from))} picks next.`,yk:1,seat:ev.pid});
   if(ev.locked)evQ.push({cls:'f-pine',ic:`<div class="ic">${coin(g)}</div>`,b:`Locked! ${esc(who(ev.pid))} ${ev.pid===pid?'keep':'keeps'} <em>${esc(g.ticker)}</em>`,sm:'Three steals. Nobody can touch it now.',seat:ev.pid})}
- while(evQ.length>4)evQ.shift();
+ while(evQ.length>3)evQ.shift();
  setTimeout(pumpEv,0)}
 function pumpEv(){if(evBusy||!evQ.length)return;evBusy=true;const t=evQ.shift(),el=$('#evt');
  el.className='stk '+t.cls;el.innerHTML=`${t.ic.startsWith('<div class="ic')?t.ic:`<div class="ic">${t.ic}</div>`}<div class="tx"><b>${t.b}</b><small>${t.sm}</small></div>${t.yk?`<div class="yk" style="--star:${STAR}"><i></i><i></i><span>YOINK!</span></div>`:''}`;
  void el.offsetWidth;el.classList.add('on');if(t.yk)buzz(40);
  if(t.seat){const s=document.querySelector(`.seat[data-seat="${CSS.escape(t.seat)}"]`);if(s){s.classList.remove('hit');void s.offsetWidth;s.classList.add('hit')}}
- const ms=evQ.length>1?1700:2500;
+ const ms=evQ.length>1?1300:evQ.length?1900:2500;
  setTimeout(()=>{el.classList.remove('on');setTimeout(()=>{evBusy=false;pumpEv()},340)},ms)}
 window.__evShown=shownEv;
 
