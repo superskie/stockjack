@@ -522,7 +522,7 @@ function scrEnd(s,me,g){
   <div class="row"${potLink(s)?'':' style="border:none"'}><span>Fee</span><span>$0.00 paid by host</span></div>${potLink(s)?`<div class="row potl" style="border:none"><span>Pot</span><span>${potLink(s)}</span></div>`:''}</div>
  ${action}
  ${tail}
- <div class="foot">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days. Fees paid by host.<br><b>Not available to US persons.</b> Testnet demo. 12-month moves are demo data.</div>`}
+ <div class="foot">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days. Fees paid by host.<br>Testnet demo. 12-month moves are demo data.</div>`}
 
 /* ===== real claim (chain mode): server relays a gasless claim from the escrow ===== */
 const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
