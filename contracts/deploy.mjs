@@ -35,7 +35,7 @@ const wait = h => pub.waitForTransactionReceipt({ hash: h, timeout: 120_000 }).t
 async function deploy(file, name, args) {
   const { abi, bytecode } = art(file, name);
   const hash = await wallet.deployContract({ abi, bytecode, args, nonce: nonce++ });
-  const r = await wait(hash); console.log('deployed', name, args.length > 2 ? args[2] : '', r.contractAddress); return r.contractAddress;
+  const r = await wait(hash); console.log('deployed', name, name === 'TestStock' ? args[2] : '', r.contractAddress); return r.contractAddress;
 }
 async function call(address, file, name, fn, args) {
   const { abi } = art(file, name);
