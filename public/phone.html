@@ -212,6 +212,20 @@ button[disabled]{pointer-events:none}
 .chip:active{transform:translateY(3px);box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 0 1px 1px #32143c,0 1px 0 #32143c}
 .chip.honey{background:var(--fzl),var(--fzd),var(--honey);color:var(--ink);outline-color:#fff3cf;box-shadow:inset 0 2px 2px rgba(255,255,255,.5),inset 0 -4px 5px rgba(120,60,0,.25),0 0 1px 1px #b9792a,0 4px 0 #b06f1c,0 6px 8px rgba(20,4,30,.35)}
 .plist{padding:14px 14px 12px;margin-bottom:14px}
+.look{padding:14px 12px 12px;margin-bottom:14px}
+.look h3{font-family:var(--ff);font-weight:700;font-size:20px;text-align:center;margin:2px 0 8px}
+.look h3 em{font-style:normal;color:var(--red2)}
+.lkg{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.lk{display:flex;flex-direction:column;align-items:center;gap:0;padding:6px 2px 5px;border:2.5px solid transparent;border-radius:16px 14px 17px 15px;background:none;cursor:pointer;font-family:var(--ff);font-weight:700;font-size:13px;color:var(--ink);touch-action:manipulation;-webkit-tap-highlight-color:transparent;min-height:84px}
+.lk .bean{filter:url(#fuzz);transition:transform .15s}
+.lk:active .bean{transform:scale(.92)}
+.lk.on{background:#ffe9b0;border-color:var(--ink);box-shadow:0 3px 0 var(--ink)}
+.lk.on .bean{transform:translateY(-2px) rotate(-4deg)}
+.lkc{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 4px 4px}
+.sw{aspect-ratio:1;min-height:40px;border-radius:50%;border:3px solid var(--ink);background:var(--c);cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:inset 0 -4px 0 rgba(43,18,71,.18);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.sw.on{outline:3px dashed var(--ink);outline-offset:2px}
+.sw:disabled{opacity:.28;cursor:not-allowed;border-style:dashed}
+.lkn{text-align:center;font-size:12.5px;color:var(--muted);margin-top:8px}
 .plist h3{font-family:var(--ff);font-weight:700;font-size:20px;text-align:center;margin:2px 0 6px}
 .plist .pr{display:flex;align-items:center;gap:10px;min-height:54px;padding:3px 2px;border-bottom:2px dashed #d3b98f}
 .plist .pr:last-of-type{border-bottom:0}
@@ -416,16 +430,20 @@ button[disabled]{pointer-events:none}
 SFX.init('phone');
 /* ================= shared felt components (from the approved mockup) ================= */
 const INK='#3a1a45';
-const HATS=['santa','beanie','bun','elf','antlers','burglar','party','crown'];
-const FACES=['shock','happy','granny','meh','dad','smug','happy','happy'];
-const HATC=['#59c8ff','#ff5d8f','#12b47e','#ffd23f'];
+/* characters: same order, faces and hat colors as the TV (tv-live.js) */
+const HATS=['santa','elf','beanie','bun','party','antlers','crown','burglar'];
+const FACES=['happy','wait','happy','granny','meh','happy','dad','wait'];
+const HATC=['#59c8ff','#ff5d8f','#59c8ff','#ffd23f','#12b47e','#59c8ff','#ff5d8f','#59c8ff'];
+const LOOKN=['Santa','Elf','Cozy','Granny','Party','Reindeer','Royal','Burglar'];
+const BEANC=['#7fd3ff','#f59ac0','#ffd166','#a3e07a','#c9a7ff','#ffb37a','#9ef0de','#ff9aa2','#b8c4ff','#ffe08a','#f7a8ff','#8fe3a8'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* jelly bean, same art as the TV. p = player {name,color,hat} */
-function bean(p,sz){const hi=((p&&p.hat)|0)%8;const b={c:(p&&p.color)||'#7fd3ff',f:FACES[hi],h:HATS[hi],hc:HATC[((p&&p.name)||'').length%4]};
+function bean(p,sz){const hi=((p&&p.hat)|0)%8;const b={c:(p&&p.color)||'#7fd3ff',f:FACES[hi],h:HATS[hi],hc:HATC[hi]};
  const st=`stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
  const eye=(x,r,pr,dy=0)=>`<circle cx="${x}" cy="40" r="${r}" fill="#fff" ${st}/><circle cx="${x+.6}" cy="${40+dy}" r="${pr}" fill="${INK}"/>`;
  let f='';
  if(b.f==='happy')f=eye(24,6,3)+eye(40,6,3)+`<path d="M25 50q7 8 14 0z" fill="#8a1238" ${st}/>`;
+ if(b.f==='wait')f=`<path d="M18 39q6 6 12 0M34 39q6 6 12 0" fill="none" ${st}/><ellipse cx="16" cy="47" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/><ellipse cx="48" cy="47" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/><ellipse cx="32" cy="52" rx="3.2" ry="2.8" fill="#8a1238" ${st}/>`;
  if(b.f==='granny')f=eye(24,4.5,2.4)+eye(40,4.5,2.4)+`<circle cx="24" cy="40" r="7.5" fill="none" stroke="#c9962a" stroke-width="2.5"/><circle cx="40" cy="40" r="7.5" fill="none" stroke="#c9962a" stroke-width="2.5"/><path d="M26 51q6 5 12 0" fill="none" ${st}/><ellipse cx="16" cy="48" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/><ellipse cx="48" cy="48" rx="4" ry="2.5" fill="#ff6a90" opacity=".6"/>`;
  if(b.f==='dad')f=eye(24,5.5,3)+eye(40,5.5,3)+`<path d="M32 50c-4-3-11-1-12 3 5 2 9 1 12-1 3 2 7 3 12 1-1-4-8-6-12-3z" fill="#7a3f1c" ${st}/><circle cx="32" cy="47" r="3.6" fill="#c8323e" ${st}/>`;
  if(b.f==='meh')f=eye(24,6,3,1.5)+eye(40,6,3,1.5)+`<path d="M26 53q6-4 12 0M17 31l9 2M47 31l-9 2" fill="none" ${st}/>`;
@@ -497,10 +515,18 @@ function scrJoin(){
  ${inv?`<button class="linkish sm" type="button" id="othercode">Got a different code?</button>`:''}
  <div class="foot">Players pay nothing. The host funds the gifts.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
 
+/* lobby: pick a character and a bean color (colors are unique per room) */
+function lookCard(s,me){const hi=((me.hat|0)%8);const taken=new Set(s.players.filter(p=>p.id!==me.id).map(p=>p.color));
+ return `<div class="look stk"><h3>Pick your <em>character</em></h3>
+ <div class="lkg">${HATS.map((_,i)=>`<button class="lk${i===hi?' on':''}" data-act="hat" data-v="${i}" aria-pressed="${i===hi}" aria-label="${LOOKN[i]}">${bean({color:me.color,hat:i},50)}<span>${LOOKN[i]}</span></button>`).join('')}</div>
+ <div class="lkc" role="group" aria-label="Bean color">${BEANC.map(c=>{const t=taken.has(c),on=c===me.color;return `<button class="sw${on?' on':''}" data-act="color" data-v="${c}" style="--c:${c}"${t?' disabled aria-label="Taken"':` aria-label="Color ${c}"`} aria-pressed="${on}">${on?CHECK:''}</button>`}).join('')}</div>
+ <div class="lkn">Faded colors are taken. Your bean looks the same on the TV.</div></div>`}
+
 function scrLobby(s,me){
  const ps=s.players;const hp=PH()&&P(s.hostPid);
  return head(me,`Room ${esc(s.code)} · lobby`)+hostGone()+`<h1>You're <em>in!</em></h1><div class="sub">Waiting for ${hp?esc(hp.name):'the host'} to start <span class="dots"><i></i><i></i><i></i></span></div>
  <div class="stage sm"><div class="rays"></div><div class="center-bean">${bean(me,118)}</div></div>
+ ${lookCard(s,me)}
  <div class="pill pine">${hp?`${esc(hp.name)} is hosting from their phone`:'Find your bean on the TV'}</div>
  <div class="crowd stk"><h3>${plural(ps.length,'player')} joined</h3>${ps.map(p=>`<div class="pp${p.id===me.id?' me':''}">${bean(p,40)}<span>${p.id===me.id?'You':esc(p.name)}</span></div>`).join('')}</div>
  <div class="pot"><b>${GIFT_SVG(26)}${plural(giftsOf(s),'gift')}, ${shortMoney(potOf(s))} pot</b>${s.host&&s.host.golden?`<span class="potg">One of them is a golden gift worth ${shortMoney(s.host.golden)}. Which one? Nobody knows.</span>`:''}</div>
@@ -594,6 +620,7 @@ function scrHostLobby(s,me){
   <div class="ib"><button class="btn" data-act="share">${SHARE_SVG}<span><b>SHARE INVITE</b></span></button><button class="chip" data-act="copy">Copy link</button></div></div>
  <div class="plist stk"><h3>${plural(N,'player')} in the room</h3>${rows}
   <div class="botrow"><button class="chip honey" data-act="addBot"${N>=12?' disabled':''}>${BOT_SVG}Add a bot</button><button class="chip honey" data-act="fill" data-n="${fillTo}"${N>=12?' disabled':''}>${BOT_SVG}Fill with bots</button></div></div>
+ ${lookCard(s,me)}
  ${hasBudget(s)?budgetCard(s):''}
  <div class="pot"><b>${GIFT_SVG(26)}${hasBudget(s)?`${plural(G,'gift')}, ${shortMoney(potOf(s))} pot`:`${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot`}</b><br>Testnet demo. You fund it, players pay nothing.</div>
  <div class="sbar"><button class="btn" data-act="start"${N<3||be||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':be?'Check the gifts':`${plural(N,'player')}, ${plural(G,'gift')}, ${shortMoney(potOf(s))}`}</small></span></button>
@@ -794,7 +821,7 @@ function onState(s){
 }
 
 /* ================= network ================= */
-function wsURL(){const q=new URLSearchParams(joinInfo.create?{role:'phone',create:'1',name:joinInfo.name}:{role:'phone',code:CODE,name:joinInfo.name});if(joinInfo.us)q.set('us','1');if(pid){q.set('pid',pid);const k=LS.get('sj_key_'+CODE);if(k)q.set('key',k)}return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?'+q}
+function wsURL(){const q=new URLSearchParams(joinInfo.create?{role:'phone',create:'1',name:joinInfo.name}:{role:'phone',code:CODE,name:joinInfo.name});if(joinInfo.us)q.set('us','1');{const h=LS.get('sj_hat'),c=LS.get('sj_color');if(h!=null&&h!=='')q.set('hat',h);if(c)q.set('color',c)}if(pid){q.set('pid',pid);const k=LS.get('sj_key_'+CODE);if(k)q.set('key',k)}return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?'+q}
 function connect(){
  clearTimeout(retryTimer);if(fatal)return;
  const sock=new WebSocket(wsURL());ws=sock;
@@ -829,6 +856,10 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
   else if(act==='stocks'){if(b.dataset.m==='all'){if(Array.isArray(h.stocks))m={stocks:'all'}}else if(!Array.isArray(h.stocks))m={stocks:CATALOG.map(c=>c[0])}}
   else if(act==='stock'){const cur=Array.isArray(h.stocks)?h.stocks.slice():CATALOG.map(c=>c[0]);const t=b.dataset.t;const nx=cur.includes(t)?cur.filter(x=>x!==t):cur.concat(t);if(!nx.length){toast('Pick at least 1 stock');return}m={stocks:nx}}
   if(m)send({t:'host',...m})}
+ else if(act==='hat'||act==='color'){if(!S||S.phase!=='lobby')return;const me=P(pid);if(!me)return;
+  const m=act==='hat'?{hat:+b.dataset.v}:{color:b.dataset.v};if(act==='hat'?me.hat===m.hat:me.color===m.color)return;
+  LS.set(act==='hat'?'sj_hat':'sj_color',String(b.dataset.v));if(PREVIEW){Object.assign(me,m);lastHtml='';render();return}
+  if(send({t:'look',...m})){Object.assign(me,m);lastHtml='';render()}}
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
  else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}

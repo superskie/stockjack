@@ -48,18 +48,35 @@ export function createRoom(code, opts = {}) {
   };
 }
 
-export function addPlayer(room, { id, name, bot = false, us = false }) {
+export const LOOKS = 8; // characters (hat + face), same order on TV and phone
+const okHat = h => Number.isInteger(h) && h >= 0 && h < LOOKS;
+
+export function addPlayer(room, { id, name, bot = false, us = false, hat = null, color = null }) {
   if (room.phase !== 'lobby') return { err: 'Game already started' };
   if (room.players.length >= 12) return { err: 'Room is full (12 max)' };
   name = String(name || '').trim().slice(0, 14) || 'Guest';
   const taken = new Set(room.players.map(p => p.name.toLowerCase()));
   let n = name, k = 2; while (taken.has(n.toLowerCase())) n = `${name} ${k++}`;
   const used = new Set(room.players.map(p => p.color));
-  const color = BEAN_COLORS.find(c => !used.has(c)) || BEAN_COLORS[room.players.length % BEAN_COLORS.length];
-  const p = { id, name: n, color, bot, us: !!us, connected: true, hat: room.players.length % 8 };
+  if (!(BEAN_COLORS.includes(color) && !used.has(color))) color = BEAN_COLORS.find(c => !used.has(c)) || BEAN_COLORS[room.players.length % BEAN_COLORS.length];
+  hat = okHat(hat) ? hat : room.players.length % LOOKS;
+  const p = { id, name: n, color, bot, us: !!us, connected: true, hat };
   room.players.push(p);
   pushEv(room, { type: 'join', pid: id });
   return { player: p };
+}
+
+/** Lobby only: a player picks a character (hat) and/or a bean color nobody else has. */
+export function setLook(room, id, { hat, color } = {}) {
+  if (room.phase !== 'lobby') return { err: 'You can change your look in the lobby' };
+  const p = room.players.find(p => p.id === id); if (!p) return { err: 'Not in this room' };
+  if (hat != null) { if (!okHat(hat)) return { err: 'Unknown character' }; p.hat = hat; }
+  if (color != null && color !== p.color) {
+    if (!BEAN_COLORS.includes(color)) return { err: 'Unknown color' };
+    if (room.players.some(x => x.id !== id && x.color === color)) return { err: 'Someone already has that color' };
+    p.color = color;
+  }
+  return { ok: true };
 }
 
 export function removePlayer(room, id) {

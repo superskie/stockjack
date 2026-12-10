@@ -309,7 +309,7 @@ wss.on('connection', (ws, req) => {
       if (room.phase !== 'lobby') { send({ t: 'error', err: 'This game already started. Ask the host for the next round.', fatal: true }); return ws.close(); }
       if (fundLocked(room)) { send({ t: 'error', err: 'The host is funding the pot right now. Try again in a minute.', fatal: true }); return ws.close(); }
       pid = uid();
-      const r = G.addPlayer(room, { id: pid, name: q.get('name'), us: false });
+      const r = G.addPlayer(room, { id: pid, name: q.get('name'), us: false, hat: q.has('hat') ? +q.get('hat') : null, color: q.get('color') });
       if (r.err) { send({ t: 'error', err: r.err, fatal: true }); return ws.close(); }
       key = secret(); (room._auth ||= { host: null, p: {}, legacy: true }).p ||= {}; room._auth.p[pid] = key;
       if (entry.creating) { room.hostPid = pid; room.host.name = r.player.name; entry.creating = false; }
@@ -346,6 +346,7 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'again') { entry.room = freshRound(room); }
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
+      else if (m.t === 'look') r = G.setLook(room, pid, { hat: m.hat == null ? null : +m.hat, color: m.color == null ? null : String(m.color) });
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
       else if (m.t === 'leave' && pid === room.hostPid && room.phase === 'lobby') {
         // host closes the room from the lobby: tell everyone, drop it

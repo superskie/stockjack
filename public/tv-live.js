@@ -272,7 +272,13 @@ function onState(s) {
   msAt = T; msLeft0 = s.msLeft || 0;
   // beans: add new, drop gone
   const ids = new Set(s.players.map(p => p.id));
-  s.players.forEach(p => { const b = beans.get(p.id); if (!b) makeBean(p); else b.p = p; });
+  s.players.forEach(p => {
+    const b = beans.get(p.id);
+    if (!b) makeBean(p);
+    else if (!b.dying && (((b.p.hat | 0) % 8) !== ((p.hat | 0) % 8) || b.p.color !== p.color)) { // new outfit: rebuild in place with a pop
+      const keep = {pos: b.pos, tgt: b.tgt, s: b.s, sT: b.sT, ry: b.ry, ryT: b.ryT}; disposeBean(b); Object.assign(makeBean(p), keep);
+    } else b.p = p;
+  });
   beans.forEach(b => { if (!ids.has(b.id) && !b.dying) b.dying = T; });
   // gifts
   if (s.phase === 'lobby') { coins.forEach(disposeCoin); syncPile([]); arc = null; hero = null; lastSteal = null; }
