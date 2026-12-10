@@ -16,7 +16,7 @@ const IDLE_MS = +process.env.ROOM_IDLE_MS || 30 * 60e3; // drop idle rooms from 
 const KEEP_MS = 15 * 864e5; // keep played rooms on disk 15 days so players can still claim
 const store = createStore(process.env.DATA_DIR || path.join(path.dirname(ROOT), 'data'), { keepMs: KEEP_MS });
 const CHAIN = await initChain({ dir: path.dirname(ROOT) }).catch(e => { console.log('chain: off (' + e.message + ')'); return null; });
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.mp4': 'video/mp4', '.ico': 'image/x-icon' };
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newCode() { let c; do { c = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(c) || store.exists(c)); return c; }
@@ -237,12 +237,30 @@ const server = http.createServer((req, res) => {
   // pretty join links: /j/CODE -> phone
   let p = u.pathname;
   if (/^\/j\/[A-Za-z0-9]{4}$/.test(p)) { res.writeHead(302, { location: '/phone.html?code=' + p.slice(3).toUpperCase() }); return res.end(); }
-  if (p === '/') p = '/index.html';
+  // old menu links (/?tv=CODE etc.) keep working: the menu now lives at /play.html, the landing at /
+  if (p === '/' || p === '/index.html') {
+    if (['tv', 'code', 'join', 'host', 'room'].some(k => u.searchParams.has(k))) { res.writeHead(302, { location: '/play.html' + u.search }); return res.end(); }
+    p = '/index.html';
+  }
   const f = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
   if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
+  const type = MIME[path.extname(f)] || 'application/octet-stream';
+  // video needs byte ranges (iOS Safari will not play without them)
+  if (type.startsWith('video/')) {
+    return fs.stat(f, (err, st) => {
+      if (err || !st.isFile()) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
+      const h = { 'content-type': type, 'accept-ranges': 'bytes', 'cache-control': 'public, max-age=86400' };
+      const m = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+      if (!m || (!m[1] && !m[2])) { res.writeHead(200, { ...h, 'content-length': st.size }); return req.method === 'HEAD' ? res.end() : fs.createReadStream(f).pipe(res); }
+      let a = m[1] ? +m[1] : Math.max(0, st.size - +m[2]), b = m[1] && m[2] ? Math.min(+m[2], st.size - 1) : st.size - 1;
+      if (a > b || a >= st.size) { res.writeHead(416, { 'content-range': 'bytes */' + st.size }); return res.end(); }
+      res.writeHead(206, { ...h, 'content-range': `bytes ${a}-${b}/${st.size}`, 'content-length': b - a + 1 });
+      req.method === 'HEAD' ? res.end() : fs.createReadStream(f, { start: a, end: b }).pipe(res);
+    });
+  }
   fs.readFile(f, (err, buf) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
-    res.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
     res.end(buf);
   });
 });
