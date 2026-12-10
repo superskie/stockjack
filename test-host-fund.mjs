@@ -81,7 +81,8 @@ send(tv2, { t: 'speed', ms: 250 }); send(tv2, { t: 'fillBots', n: 5 });
 await until(() => tv2.last.players.length === 5, 10000, 'bots');
 send(tv2, { t: 'host', gifts: 6, mode: 'custom', amounts: [5, 10, 25, 50, 5, 5] });
 await until(() => tv2.last.host.giftCount === 6 && tv2.last.host.total === 100, 5000, 'settings');
-const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
+let autoOn = true;
+const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (autoOn && s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
 auto(leo); auto(sam);
 
 // ---------- round 1: host funds from their wallet ----------
@@ -158,6 +159,7 @@ out.links.leftover = ret.gifts.map(x => X(x.tx)); out.pot1 = Number(pot1);
 // ---------- round 2: cancel funding, then fund and cancel the game (refund) ----------
 console.log('\n# round 2: back out of funding, then fund and cancel the game');
 send(tv2, { t: 'again' }); await until(() => tv2.last.phase === 'lobby', 5000, 'again');
+autoOn = false; send(tv2, { t: 'speed', ms: 60000 }); // keep this game running until the host cancels it
 send(tv2, { t: 'start' }); await until(() => tv2.last.host.chain?.status === 'awaiting', 20000, 'awaiting 2');
 send(tv2, { t: 'fundCancel' }); await until(() => typeof tv2.last.host.chain === 'string' && tv2.last.phase === 'lobby', 5000, 'cancel');
 check(true, 'host backed out of funding: room is back in the lobby');
@@ -172,6 +174,7 @@ await until(() => tv2.last.phase === 'play' && tv2.last.host.funded, 90000, 'pla
 const pot2 = BigInt(tv2.last.host.chain.potId);
 const g2 = await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'getGifts', args: [pot2] });
 const before = {}; for (const g of g2) before[g.token] = (before[g.token] ?? await bal(g.token, host.address));
+check(tv2.last.phase === 'play', 'game 2 still in play when the host cancels');
 send(tv2, { t: 'abort' });
 await until(() => lastMsg(tv2, 'cancelTicket'), 20000, 'cancel ticket');
 const tk = lastMsg(tv2, 'cancelTicket');

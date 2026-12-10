@@ -1,0 +1,19 @@
+{
+  "chainId": 84532,
+  "host": "0x5718f5Eb3938b26ba9dfB60cB5338B391de8Cbd0",
+  "escrow": "0x03f842507ac7daefdcc0c37a0325e6c106245e1f",
+  "links": {
+    "topUp": [
+      "https://sepolia.basescan.org/tx/0x0dd25a3eeeadf263c45bef65eac34b051d4ebb99e3cd6be5c72de38a0b0414b6",
+      "https://sepolia.basescan.org/tx/0x7dbc96b39a8d3cceea9cf26aee234e289c75f3f4aee9bc5ddd5d747821bfd99a"
+    ],
+    "approve": "https://sepolia.basescan.org/tx/0x60c3918b38ed41b51f631f5ed59e1abb792d554abd599e267361ad406362a3b1",
+    "openPot": "https://sepolia.basescan.org/tx/0x50b05e2fd74c7b78ab5d42319ee61e8d96bfc4260137353a6ab516fc9ccac649",
+    "claim": "https://sepolia.basescan.org/tx/0xabe7074eb14e0751433fee84073913f606ec4d36099c448b4064f56cfd1db7e3",
+    "leftover": [
+      "https://sepolia.basescan.org/tx/0x37d47a23c7813694b8d98c9d93647b1c58dc61b188d540f1209eee718fb0ce12"
+    ],
+    "cancel": "https://sepolia.basescan.org/tx/0x024aa3f70ed5f27975798ac6ca80c79367a37664eaa93a1dea5fd63c838a45b9"
+  },
+  "pot1": 5
+}
