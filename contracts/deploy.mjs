@@ -30,7 +30,8 @@ const art = (file, name) => { const j = JSON.parse(fs.readFileSync(path.join(HER
 const PRICES = { NVDA: 180, AAPL: 250, TSLA: 400, GOOGL: 300, AMZN: 230, META: 650, MSFT: 480, NFLX: 95, COIN: 270, AMD: 210, DIS: 112, NKE: 65 };
 const LONG = { NVDA: 'NVIDIA' };
 // v3: openPot(room, stocks, amounts, minOut) + checked transfers + oracle-signed host cancel
-const ESCROW_VERSION = 3;
+// v4: same openPot/claim/cancel ABI, plus owner guards (maxPot, maxGift, openPaused, host allowlist), all off by default
+const ESCROW_VERSION = 4;
 
 let nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
 const wait = h => pub.waitForTransactionReceipt({ hash: h, timeout: 120_000 }).then(r => { if (r.status !== 'success') throw new Error('tx failed ' + h); return r; });
