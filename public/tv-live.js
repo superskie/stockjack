@@ -415,7 +415,7 @@ function hud(s) {
   }
   if (s.phase === 'end') {
     const ch = s.host && s.host.chain, fp = $('fpot');
-    if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const t = on ? (s.host.funded ? 'Pot funded on ' : 'Pot funding on ') + ch.name + ' ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && ch.fundUrl ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
+    if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const by = ch.fundedBy === 'host' && ch.hostAddr ? ch.hostAddr.slice(0, 6) + '...' + ch.hostAddr.slice(-4) : ch.fundedBy === 'sponsor' ? 'Stockjack (testnet sponsor)' : ''; const t = on ? (s.host.funded ? 'Pot funded ' : 'Pot funding ') + (by ? 'by ' + by + ' ' : '') + 'on ' + ch.name + ', tx ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && ch.fundUrl ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
     const fl = $('fleft'), nl = s.leftover || 0, rt = s.host && s.host.returned;
     if (fl) { const t = nl ? `${nl === 1 ? '1 unopened gift goes' : nl + ' unopened gifts go'} back to the host${rt && rt.status === 'done' ? '. Returned on chain' : ''}` : ''; if (fl.dataset.t !== t) { fl.dataset.t = t; fl.textContent = t; fl.style.display = t ? '' : 'none'; } }
     const key = JSON.stringify(s.gifts.map(g => [g.owner, g.ticker]));
@@ -558,18 +558,30 @@ let ws = null, retry = 0, demo = null;
 function connect() {
   if (demo) return;
   const code = (new URLSearchParams(location.search).get('code') || sessionStorage.getItem('sj_code') || '').toUpperCase();
-  const u = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=tv${code ? '&code=' + encodeURIComponent(code) : ''}`;
+  const key = code ? tvKey(code) : '';
+  const u = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws?role=tv${code ? '&code=' + encodeURIComponent(code) : ''}${key ? '&key=' + encodeURIComponent(key) : ''}`;
   connMsg(retry ? 'Reconnecting to the room' : 'Connecting');
   try { ws = new WebSocket(u); } catch (e) { return later(); }
   ws.onopen = () => { retry = 0; fresh = true; connMsg(''); };
   ws.onmessage = ev => {
     let m; try { m = JSON.parse(ev.data); } catch { return; }
-    if (m.t === 'hello') { sessionStorage.setItem('sj_code', m.code); }
-    else if (m.t === 'state') onStateQ(m.s);
+    if (m.t === 'hello') { sessionStorage.setItem('sj_code', m.code); onHello(m); }
+    else if (m.t === 'state') { onStateQ(m.s); if (window.SJFund) window.SJFund.onState(m.s); }
+    else if (window.SJFund && window.SJFund.onMsg(m)) {}
     else if (m.t === 'error') connMsg(m.err, 2.5);
   };
   ws.onclose = () => { if (demo) return; later(); };
 }
+/* host secret per room code: without it this screen is a read-only viewer */
+function tvKey(code) { try { return localStorage.getItem('sj_tvkey_' + code) || sessionStorage.getItem('sj_tvkey_' + code) || ''; } catch { return ''; } }
+let isHostTv = false;
+function onHello(m) {
+  isHostTv = !!m.host;
+  if (m.key) { try { localStorage.setItem('sj_tvkey_' + m.code, m.key); sessionStorage.setItem('sj_tvkey_' + m.code, m.key); } catch {} }
+  body.classList.toggle('viewer', !m.host);
+  if (!m.host) $('lhint').textContent = 'Watching. The host runs the game.';
+}
+if (window.SJFund) window.SJFund.init({send: m => send(m), toast: t => connMsg(t, 3), isHost: () => isHostTv && !demo, kind: 'tv'});
 function later() { connMsg('Reconnecting to the room'); setTimeout(connect, Math.min(8000, 500 * 2 ** retry++)); }
 function send(m) { if (demo) return demo.handle(m); if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); }
 

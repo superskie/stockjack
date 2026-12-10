@@ -21,10 +21,36 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 function newCode() { let c; do { c = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(c) || store.exists(c)); return c; }
 const uid = () => crypto.randomBytes(9).toString('base64url');
+/* ---- auth: per-player secrets + a host secret, kept in room._auth (persisted, never in client state) ----
+ * room._auth = {host, p:{pid: secret}, legacy?}. Rooms saved before secrets existed have no _auth:
+ * they keep the old pid-only flow (marked legacy:true once a TV rejoins and takes the host key). */
+const secret = () => crypto.randomBytes(16).toString('base64url'); // 128 bit
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; return r; };
+const legacyAuth = room => !room._auth || room._auth.legacy;
+/** Does `key` prove ownership of player pid? */
+const playerOk = (room, pid, key) => { const s = room._auth?.p?.[pid]; return s ? same(key, s) : legacyAuth(room); };
+const ipOf = req => String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+/* ---- relayer drain caps (per hour, in memory) ---- */
+const CAPS = {
+  sponsor: [+process.env.SPONSOR_PER_HOUR || 6, +process.env.SPONSOR_PER_IP_HOUR || 3, 'Demo pots are taking a breather. Connect a wallet or try again in a few minutes.'],
+  prep: [+process.env.PREP_PER_HOUR || 30, +process.env.PREP_PER_IP_HOUR || 8, 'Too many wallet top ups right now. Try again in a few minutes.'],
+};
+const capLog = { sponsor: [], prep: [] };
+function capHit(kind, ip) {
+  const [all, perIp, msg] = CAPS[kind], now = Date.now(), l = capLog[kind] = capLog[kind].filter(x => now - x.at < 3600e3);
+  if (l.length >= all || l.filter(x => x.ip === ip).length >= perIp) return msg;
+  l.push({ at: now, ip }); return null;
+}
+/* ---- host funding states (lobby, before play) ---- */
+const FUND_LOCK = ['planning', 'awaiting', 'preparing', 'ready', 'confirming'];
+const fundLocked = room => room.phase === 'lobby' && typeof room.host?.chain === 'object' && FUND_LOCK.includes(room.host.chain.status);
 
 // G.view plus claim receipts (kept outside the pure game core)
 function viewOf(room) {
   const v = G.view(room);
+  // the escrow slot of each gift is secret until the game is over (it is public on chain from the funding tx)
+  if (room.phase === 'end' && room._plan?.perm) for (const g of v.gifts) g.escrowIdx = room._plan.perm.indexOf(g.id);
   if (room.claims) for (const p of v.players) { const c = room.claims[p.id]; if (c) { const { status, to, tx, url, symbol, amount, note } = c; p.claim = { status, to, tx, url, symbol, amount, note }; } }
   return v;
 }
@@ -38,7 +64,7 @@ function broadcast(entry) {
 const newEntry = room => { const e = { room, socks: new Set(), tvs: 0 }; rooms.set(room.code, e); return e; };
 // chain callbacks for a room: ignore updates for a room object that was replaced ('again')
 const onChain = (entry, room) => urgent => { if (entry.room !== room) return; broadcast(entry); if (urgent) store.flush(room); };
-const chainBusy = room => room.host?.chain?.status === 'funding' || room.host?.returned?.status === 'pending' || Object.values(room.claims || {}).some(c => c.status === 'pending');
+const chainBusy = room => ['funding', 'preparing', 'ready', 'confirming'].includes(room.host?.chain?.status) || room.host?.returned?.status === 'pending' || Object.values(room.claims || {}).some(c => c.status === 'pending');
 // Game over on a funded pot: unopened gifts go back to the host on chain (once per room object; reruns after a restart).
 const returning = new WeakSet();
 function maybeReturnLeftovers(entry) {
@@ -72,8 +98,128 @@ function getEntry(code) {
 function recoverChain(entry) {
   const room = entry.room;
   if (!CHAIN || typeof room.host?.chain !== 'object') return;
+  // host-funded room still in the lobby: keep waiting for the host's openPot
+  if (room.phase === 'lobby' && FUND_LOCK.includes(room.host.chain.status)) {
+    const c = room.host.chain;
+    if (['planning', 'preparing'].includes(c.status) || !room._plan) { if (!room._plan) { room.host.chain = G.createRoom('x').host.chain; return; } c.status = 'awaiting'; c.err = 'Connect your wallet again'; }
+    if (['ready', 'confirming'].includes(c.status)) { console.log('chain: resuming host funding watch for ' + room.code); watchHostFunding(entry, room); }
+    return;
+  }
   try { if (CHAIN.recoverFunding(room, onChain(entry, room))) console.log('chain: recovering funding for ' + room.code); } catch (e) { console.log('chain: recover error', e.message); }
   for (const [pid, c] of Object.entries(room.claims || {})) if (c.status === 'pending') reconcileClaim(entry, room, pid);
+}
+
+/* ================= host funding (chain mode) =================
+ * start -> planPot: dry-run start with the room seed gives the exact gifts, CHAIN.plan picks a secret
+ * escrow order + minOut -> status 'awaiting', the host gets {t:'fundPlan'} (calls for its wallet).
+ * fundAddr -> CHAIN.prepareHost (test USDC + capped gas drip) -> 'ready' -> host wallet sends approve +
+ * openPot -> fundSent -> 'confirming' -> watchHost verifies PotOpened -> 'funded' -> beginPlay.
+ * fundSponsor -> relayer opens the pot (labelled demo pot) and the game starts right away.
+ * fundCancel -> back to the lobby. */
+const hostSocks = entry => [...entry.socks].filter(s => s.readyState === 1 && (s.isHost || (s.pid && s.pid === entry.room.hostPid)));
+function sendFundPlan(entry, ws) {
+  const room = entry.room;
+  if (!CHAIN || !room._plan || !fundLocked(room) || room.host.chain.status === 'planning') return;
+  const m = JSON.stringify({ t: 'fundPlan', ...CHAIN.hostCalls(room) });
+  for (const s of ws ? [ws] : hostSocks(entry)) if (s.readyState === 1 && hostSocks(entry).includes(s)) s.send(m);
+}
+const toHosts = (entry, o) => { const m = JSON.stringify(o); for (const s of hostSocks(entry)) s.send(m); };
+function resetChain(room) { room.host.chain = G.createRoom('x').host.chain; room.host.funded = false; room.host.fundTx = null; delete room._plan; delete room._fund; }
+async function planPot(entry, room, gifts) {
+  const up = onChain(entry, room);
+  room.host.chain = { ...CHAIN.info(), potId: null, status: 'planning', fundedBy: null };
+  broadcast(entry);
+  try {
+    await CHAIN.plan(room, gifts);
+    if (entry.room !== room || room.host.chain.status !== 'planning') return;
+    room.host.chain.status = 'awaiting';
+    up(true); sendFundPlan(entry);
+  } catch (e) {
+    console.log('chain: plan failed ' + room.code + ': ' + (e.shortMessage || e.message));
+    if (entry.room !== room) return;
+    resetChain(room); toHosts(entry, { t: 'error', err: 'Could not set up the pot. Try again.' }); up(true);
+  }
+}
+function watchHostFunding(entry, room) {
+  CHAIN.watchHost(room, onChain(entry, room)).then(() => beginPlay(entry, room), () => {});
+}
+/** Funded: enter play with exactly the gifts that were funded (the plan). */
+function beginPlay(entry, room) {
+  if (entry.room !== room || room.phase !== 'lobby') return;
+  const plan = room._plan, now = Date.now();
+  let r = G.start(room, now);
+  for (let k = 0; r.err && k < 3 && room.players.length < 3; k++) { G.addBot(room, now); r = G.start(room, now); } // someone left while funding
+  if (r.err) { console.log('chain: could not start funded room ' + room.code + ': ' + r.err); toHosts(entry, { t: 'error', err: r.err }); return broadcast(entry); }
+  if (plan) room.gifts = plan.gifts.map((g, i) => ({ ...room.gifts[i % room.gifts.length], id: i, ticker: g.ticker, value: g.value, owner: null, open: false, steals: 0, locked: false }));
+  broadcast(entry); store.flush(room);
+}
+function fundCmd(entry, room, ws, m) {
+  const c = room.host.chain, up = onChain(entry, room);
+  if (!CHAIN || typeof c !== 'object' || !room._plan || room.phase !== 'lobby') return { err: 'Press start first' };
+  if (m.t === 'fundCancel') {
+    if (c.status === 'preparing') return { err: 'Hang on, your wallet top up is on its way' };
+    CHAIN.stopWatch(room); resetChain(room); return { ok: true };
+  }
+  if (m.t === 'fundSponsor') {
+    if (c.status === 'confirming') return { err: 'Your wallet already sent the pot. Waiting for it to land.' };
+    if (c.status === 'preparing') return { err: 'Hang on, your wallet top up is on its way' };
+    const cap = capHit('sponsor', ws.ip); if (cap) return { err: cap };
+    CHAIN.stopWatch(room);
+    if (!CHAIN.fundRoom(room, up)) return { err: 'Demo pots are off right now. Try again soon.' };
+    beginPlay(entry, room);
+    return { ok: true };
+  }
+  if (m.t === 'fundAddr') {
+    if (!['awaiting', 'ready'].includes(c.status)) return { err: 'The pot is already on its way' };
+    if (!CHAIN.isAddress(m.address)) return { err: 'That does not look like a wallet address' };
+    const cap = capHit('prep', ws.ip); if (cap) return { err: cap };
+    CHAIN.prepareHost(room, m.address, up).then(info => {
+      if (entry.room !== room) return;
+      toHosts(entry, { t: 'fundReady', ...info });
+      watchHostFunding(entry, room);
+    }, e => {
+      console.log('chain: prepare host failed ' + room.code + ': ' + (e.shortMessage || e.message));
+      if (entry.room !== room || room.host.chain !== c) return;
+      c.status = 'awaiting'; c.err = e.shortMessage ? 'Could not top up your wallet. Try again.' : e.message; up(true);
+    });
+    return { ok: true };
+  }
+  if (m.t === 'fundSent') {
+    if (!['ready', 'confirming'].includes(c.status)) return { err: 'Connect your wallet first' };
+    if (typeof m.tx === 'string' && /^0x[0-9a-fA-F]{64}$/.test(m.tx)) { room._plan.tx = m.tx; room.host.fundTx = m.tx; c.fundUrl = CHAIN.txUrl(m.tx); }
+    c.status = 'confirming'; delete c.err;
+    watchHostFunding(entry, room); up(true);
+    return { ok: true };
+  }
+  return { err: 'Unknown' };
+}
+/** Host stops a funded game before it ends and nobody claimed: the escrow refunds every gift to the
+ *  pot host (oracle-signed cancel). Host-funded: the host's wallet sends cancel (ticket in {t:'cancelTicket'}),
+ *  then {t:'abortSent'}. Sponsored: the relayer cancels. Then the room goes back to the lobby. */
+function abortCmd(entry, room, ws, m) {
+  const c = room.host.chain;
+  if (!CHAIN || typeof c !== 'object' || c.potId == null) { if (room.phase === 'play') { entry.room = freshRound(room); return { ok: true }; } return { err: 'Nothing to cancel' }; }
+  if (room.phase === 'end') return { err: 'The game is over. Gifts go to the players now.' };
+  if (Object.keys(room.claims || {}).length) return { err: 'Someone already claimed' };
+  if (m.t === 'abort') {
+    c.cancel = 'pending'; broadcast(entry);
+    (c.fundedBy === 'host' ? CHAIN.cancelTicket(room).then(t => { toHosts(entry, { t: 'cancelTicket', escrow: t.escrow, potId: t.potId, chainId: t.chainId, data: t.data }); })
+      : CHAIN.cancelSponsored(room).then(x => { console.log('chain: sponsored pot cancelled ' + room.code + ' ' + x.tx); if (entry.room === room) { entry.room = freshRound(room); broadcast(entry); } }))
+      .catch(e => { c.cancel = null; toHosts(entry, { t: 'error', err: e.shortMessage ? 'Cancel failed. Try again.' : e.message }); broadcast(entry); });
+    return { ok: true };
+  }
+  // abortSent: wait until the escrow says cancelled, then back to the lobby
+  (async () => { for (let i = 0; i < 60; i++) { if (await CHAIN.isCancelled(room)) return true; await new Promise(r => setTimeout(r, 2000)); } return false; })()
+    .then(ok => { if (entry.room !== room) return; if (ok) { console.log('chain: host cancelled pot ' + room.code); entry.room = freshRound(room); } else { c.cancel = null; toHosts(entry, { t: 'error', err: 'The cancel did not land. Try again.' }); } broadcast(entry); });
+  return { ok: true };
+}
+/** Same players and settings, fresh gifts, back to the lobby (play again / cancelled game). Keeps the secrets. */
+function freshRound(old) {
+  const fresh = G.createRoom(old.code);
+  fresh.host = { ...old.host, funded: false, tx: null, fundTx: null, returned: undefined, chain: G.createRoom('x').host.chain };
+  for (const p of old.players.filter(p => p.bot || p.connected || p.id === old.hostPid)) G.addPlayer(fresh, p);
+  fresh.hostPid = old.hostPid; fresh._auth = old._auth; if (old.botDelay) fresh.botDelay = old.botDelay;
+  return fresh;
 }
 
 function json(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
@@ -108,48 +254,78 @@ wss.on('connection', (ws, req) => {
   let entry, pid;
   const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
+  ws.ip = ipOf(req);
   if (role === 'tv') {
     const want = (q.get('code') || '').toUpperCase();
     entry = want && getEntry(want);
-    if (!entry) entry = newEntry(G.createRoom(newCode()));
+    if (!entry) { entry = newEntry(newRoom(newCode())); ws.isHost = true; }
+    else {
+      const room = entry.room;
+      if (!room._auth) room._auth = { host: secret(), p: null, legacy: true }; // saved before secrets: first TV back takes the host key
+      else if (room._auth.legacy && !room._auth.host) room._auth.host = secret();
+      // a TV is the host only with the host secret. Without it, it is a read-only viewer.
+      ws.isHost = !room.hostPid && (same(q.get('key'), room._auth.host) || (room._auth.legacy && !room._auth.tvClaimed));
+      if (ws.isHost && room._auth.legacy) room._auth.tvClaimed = true;
+    }
     entry.tvs++; ws.isTv = true;
     entry.socks.add(ws);
-    send({ t: 'hello', role: 'tv', code: entry.room.code });
+    send({ t: 'hello', role: 'tv', code: entry.room.code, host: !!ws.isHost, ...(ws.isHost ? { key: entry.room._auth.host } : {}) });
+    sendFundPlan(entry, ws);
     broadcast(entry);
   } else if (role === 'phone') {
     let code = (q.get('code') || '').toUpperCase();
     entry = code && getEntry(code);
-    if (!entry && q.get('create') === '1') { code = newCode(); entry = newEntry(G.createRoom(code)); entry.creating = true; }
+    if (!entry && q.get('create') === '1') { code = newCode(); entry = newEntry(newRoom(code)); entry.creating = true; }
     if (!entry) { send({ t: 'error', err: 'No room with that code', fatal: true }); return ws.close(); }
+    const room = entry.room;
     pid = q.get('pid');
-    let p = pid && entry.room.players.find(x => x.id === pid);
-    if (p) { p.connected = true; }
+    let p = pid && room.players.find(x => x.id === pid && !x.bot);
+    if (p && !playerOk(room, pid, q.get('key'))) {
+      // a public player id is not a credential: without the seat's secret you are someone new
+      if (room.phase !== 'lobby') { send({ t: 'error', err: 'This seat belongs to another phone. Ask the host for the next round.', fatal: true }); return ws.close(); }
+      p = null;
+    }
+    let key;
+    if (p) { p.connected = true; key = room._auth?.p?.[pid]; }
     else {
-      if (entry.room.phase !== 'lobby') { send({ t: 'error', err: 'This game already started. Ask the host for the next round.', fatal: true }); return ws.close(); }
+      if (room.phase !== 'lobby') { send({ t: 'error', err: 'This game already started. Ask the host for the next round.', fatal: true }); return ws.close(); }
+      if (fundLocked(room)) { send({ t: 'error', err: 'The host is funding the pot right now. Try again in a minute.', fatal: true }); return ws.close(); }
       pid = uid();
-      const r = G.addPlayer(entry.room, { id: pid, name: q.get('name'), us: false });
+      const r = G.addPlayer(room, { id: pid, name: q.get('name'), us: false });
       if (r.err) { send({ t: 'error', err: r.err, fatal: true }); return ws.close(); }
-      if (entry.creating) { entry.room.hostPid = pid; entry.room.host.name = r.player.name; entry.creating = false; }
+      key = secret(); (room._auth ||= { host: null, p: {}, legacy: true }).p ||= {}; room._auth.p[pid] = key;
+      if (entry.creating) { room.hostPid = pid; room.host.name = r.player.name; entry.creating = false; }
     }
     ws.pid = pid;
     entry.socks.add(ws);
-    send({ t: 'hello', role: 'phone', code, pid });
+    send({ t: 'hello', role: 'phone', code, pid, ...(key ? { key } : {}) });
+    sendFundPlan(entry, ws);
     broadcast(entry);
   } else { ws.close(); return; }
 
   ws.on('message', raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const room = entry.room; const now = Date.now(); let r = { ok: true };
-    const isHost = ws.isTv || (pid && pid === room.hostPid);
-    if (isHost && ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again'].includes(m.t)) {
-      if (m.t === 'addBot') r = G.addBot(room, now);
+    const isHost = ws.isHost || (!ws.isTv && pid && pid === room.hostPid);
+    const HOSTCMD = ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again', 'fundAddr', 'fundSent', 'fundSponsor', 'fundCancel', 'abort', 'abortSent'];
+    if (!isHost && HOSTCMD.includes(m.t)) { if (ws.isTv || m.t !== 'start') send({ t: 'error', err: ws.isTv ? 'This screen is watching only. The host runs the game.' : 'Only the host can do that' }); return; }
+    if (isHost && fundLocked(room) && ['addBot', 'fillBots', 'start', 'host', 'again', 'fund'].includes(m.t)) { send({ t: 'error', err: 'Finish or cancel the pot funding first' }); return; }
+    if (isHost && HOSTCMD.includes(m.t)) {
+      if (m.t.startsWith('fund') && m.t !== 'fund') r = fundCmd(entry, room, ws, m) || r;
+      else if (m.t === 'abort' || m.t === 'abortSent') r = abortCmd(entry, room, ws, m) || r;
+      else if (m.t === 'addBot') r = G.addBot(room, now);
       else if (m.t === 'fillBots') { while (room.players.length < (m.n || 8) && !r.err) r = G.addBot(room, now); }
       else if (m.t === 'kick') G.removePlayer(room, m.pid);
-      else if (m.t === 'start') { r = G.start(room, now); if (r.ok && CHAIN && CHAIN.isReady()) { try { CHAIN.fundRoom(room, onChain(entry, room)); } catch (e) { console.log('chain: fund error', e.message); } } }
+      else if (m.t === 'start') {
+        if (CHAIN && CHAIN.isReady()) { // plan first (dry run with the same seed), the host funds, then play
+          const probe = structuredClone(room); r = G.start(probe, now);
+          if (r.ok) planPot(entry, room, probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) })));
+        } else r = G.start(room, now);
+      }
       else if (m.t === 'host') r = G.setHost(room, m);
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
-      else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null, fundTx: null, returned: undefined, chain: G.createRoom('x').host.chain }; for (const p of old.players.filter(p => p.bot || p.connected || p.id === old.hostPid)) G.addPlayer(fresh, p); fresh.hostPid = old.hostPid; entry.room = fresh; }
+      else if (m.t === 'again') { entry.room = freshRound(room); }
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
@@ -168,7 +344,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     entry.socks.delete(ws);
     if (ws.isTv) entry.tvs--;
-    else if (pid) { const p = entry.room.players.find(x => x.id === pid); if (p) { if (entry.room.phase === 'lobby' && pid !== entry.room.hostPid) G.removePlayer(entry.room, pid); else p.connected = false; } }
+    else if (pid) { const p = entry.room.players.find(x => x.id === pid); if (p) { if (entry.room.phase === 'lobby' && pid !== entry.room.hostPid && !fundLocked(entry.room)) G.removePlayer(entry.room, pid); else p.connected = false; } }
     broadcast(entry);
   });
 });
@@ -180,7 +356,7 @@ function readBody(req, max = 4096) {
 }
 async function apiClaim(req, res) {
   if (req.method !== 'POST') return json(res, 405, { ok: false, err: 'Use POST' });
-  const ip = String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+  const ip = ipOf(req);
   const now = Date.now(); const hits = (claimHits.get(ip) || []).filter(t => now - t < 60e3); hits.push(now); claimHits.set(ip, hits);
   if (hits.length > 12) return json(res, 429, { ok: false, err: 'Too many tries. Wait a minute.' });
   let body; try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { ok: false, err: 'Bad request' }); }
@@ -190,6 +366,7 @@ async function apiClaim(req, res) {
   if (room.phase !== 'end') return json(res, 409, { ok: false, err: 'The game is not over yet' });
   const p = room.players.find(x => x.id === body.pid && !x.bot);
   if (!p) return json(res, 404, { ok: false, err: 'Player not found' });
+  if (!playerOk(room, p.id, body.key)) return json(res, 403, { ok: false, err: 'This gift belongs to another phone. Claim from the phone that played.' });
   const giftIdx = room.gifts.findIndex(g => g.owner === p.id);
   if (giftIdx < 0) return json(res, 409, { ok: false, err: 'You do not hold a gift' });
   if (!CHAIN || !CHAIN.isFunding(room)) return json(res, 409, { ok: false, err: 'This game is not on chain. Use the demo claim.', demo: true });
