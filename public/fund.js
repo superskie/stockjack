@@ -77,7 +77,7 @@
 .sjf .sjf-tg button.on{color:#ffe9b8;background:var(--fzl),var(--plum);outline:1.5px dashed rgba(246,207,106,.85);outline-offset:-3.5px;box-shadow:0 2px 0 #32143c}
 .sjf .sjf-tg button[disabled]{opacity:.6;pointer-events:none}
 .sjf .sjf-hold{margin:12px 0 2px;padding:9px 12px 8px;border-radius:16px 13px 17px 14px;background:var(--fzd),rgba(44,138,74,.12);outline:1.5px dashed rgba(44,138,74,.55);outline-offset:-4px;text-align:left}
-.sjf .sjf-hold h3{margin:0 0 4px;font-family:var(--ff);font-weight:700;font-size:13px;letter-spacing:.08em;color:var(--pine)}
+.sjf .sjf-hold h3{display:flex;justify-content:space-between;gap:8px;margin:0 0 4px;font-family:var(--ff);font-weight:700;font-size:13px;letter-spacing:.08em;color:var(--pine)}
 .sjf .sjf-hold .r{display:flex;align-items:baseline;gap:8px;padding:4px 0;font-size:15px;font-weight:900;color:var(--ink)}
 .sjf .sjf-hold .r+.r{border-top:2px dashed rgba(44,138,74,.3)}
 .sjf .sjf-hold .r b{flex:none;min-width:58px;font-family:var(--ff);font-size:17px}
@@ -119,7 +119,7 @@
     // the wallet's stock (tokens mode): ticker, shares, about $ value. Rows the pot does not use are dimmed.
     const used = pOk && plan.use ? plan.use : null;
     const holdH = tok && hold && hold.list && hold.list.length && (!c.hostAddr || String(hold.address).toLowerCase() === String(c.hostAddr).toLowerCase())
-      ? `<div class="sjf-hold"><h3>IN WALLET ${esc(short(hold.address)).toUpperCase()}</h3>${hold.list.map(x => `<div class="r${used && !used.some(u => u.ticker === x.ticker) ? ' off' : ''}"><b>${esc(x.ticker)}</b><span>${esc(fmtSh(x.shares))} shares</span><em>~${usd(x.usd)}</em></div>`).join('')}</div>` : '';
+      ? `<div class="sjf-hold"><h3><span>IN WALLET ${esc(short(hold.address))}</span><span>WORTH ABOUT</span></h3>${hold.list.map(x => `<div class="r${used && !used.some(u => u.ticker === x.ticker) ? ' off' : ''}"><b>${esc(x.ticker)}</b><span>${esc(fmtSh(x.shares))} shares</span><em>${usd(x.usd)}</em></div>`).join('')}</div>` : '';
     const errH = err ? `<div class="sjf-err" role="alert">${esc(err)}</div>` : '';
     const foot = `<div class="sjf-ft">${ni.marketOpen === false || (plan && plan.marketOpen === false) ? 'The US market is closed. Prices may differ from the last close.<br>' : ''}${esc(ni.footer || MFOOT)}</div>`;
     const back = `<button class="sjf-lk" data-f="cancel">Back to the lobby</button>`;
