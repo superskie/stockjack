@@ -633,7 +633,7 @@ function scrCreate(){
   <div class="err" id="joinerr" role="alert"></div>
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>CREATE GAME</b><small>You get a code and a QR to share</small></span></button>
  </form>
- <a class="linkish" href="phone.html">Got a code already? Join a game</a>
+ <a class="linkish" href="phone">Got a code already? Join a game</a>
  <div class="foot">The host funds the gifts. Players pay nothing.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
 
 function scrHostLobby(s,me){
@@ -748,7 +748,7 @@ function scrEnd(s,me,g){
  const opened=s.gifts.filter(x=>x.open).length;
  const share=`<button class="btn pine sharec" data-act="sharecard"${cardBusy?' disabled':''}>${SHARE_SVG}<span><b>${cardBusy?'STITCHING...':'SHARE THE HEIST'}</b><small>A felt card for the group chat</small></span></button>`;
  const tail=awardsCard(s,me)+share+leftoverPill(s)+(PH()?finale(s,me)+(amHost()?`<button class="btn again" data-act="again"${hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>PLAY AGAIN</b><small>Same players, fresh gifts</small></span></button>`:`<div class="pill pine">${esc(nm(s.hostPid))} can start another round</div>`):'');
- if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+hostGone()+`<h1>That's a <em>wrap!</em></h1><div class="sub">${PH()?'Thanks for playing. Here is the final table.':'Thanks for playing. Check the TV for the final table.'}</div>${tail}<a class="linkish" href="/play.html">Back to menu</a>`;
+ if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+hostGone()+`<h1>That's a <em>wrap!</em></h1><div class="sub">${PH()?'Thanks for playing. Here is the final table.':'Thanks for playing. Check the TV for the final table.'}</div>${tail}<a class="linkish" href="/play">Back to menu</a>`;
  const us=false;const claimed=LS.get(claimKey())==='1';const onc=chainOn(s);const cl=me.claim||myClaim;
  const action=onc?chainAction(s,me,g,cl)
   :claimed?`<div class="claimed stk">${CHECK} Claimed (testnet demo)</div>`
@@ -762,7 +762,7 @@ function scrEnd(s,me,g){
   <div class="row"${potLink(s)?'':' style="border:none"'}><span>Fee</span><span>$0.00 paid by host</span></div>${potLink(s)?`<div class="row potl" style="border:none"><span>Pot</span><span>${potLink(s)}</span></div>`:''}</div>
  ${action}
  ${tail}
- <a class="linkish" href="/play.html">Back to menu</a>
+ <a class="linkish" href="/play">Back to menu</a>
  <div class="foot">Unclaimed gifts return to the host after 14 days. Fees paid by host.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
 
 /* ===== real claim (chain mode): server relays a gasless claim from the escrow ===== */
@@ -798,7 +798,7 @@ async function chainClaim(address){if(claiming)return;claiming=true;lastHtml='';
 
 const FATAL={'No room with that code':c=>`We could not find room ${esc(c)}. Check the code on the TV.`,'Room is full (12 max)':()=>'This room is full. 12 players max.'};
 function scrFatal(msg){return brand()+`<div class="fatal stk">${bean({name:'x',color:'#c9a7ff',hat:3},70)}<h2>Oh no!</h2><p>${msg}</p></div>
- <a class="btn" href="/play.html">${GIFT_SVG(40)}<span><b>Back to menu</b></span></a><a class="linkish" href="phone.html">Try another code</a>`}
+ <a class="btn" href="/play">${GIFT_SVG(40)}<span><b>Back to menu</b></span></a><a class="linkish" href="phone">Try another code</a>`}
 
 /* ================= render loop ================= */
 function view(){
@@ -861,7 +861,7 @@ function connect(){
  clearTimeout(retryTimer);if(fatal)return;
  const sock=new WebSocket(wsURL());ws=sock;
  sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
-  if(m.t==='hello'){pid=m.pid;if(joinInfo.create){joinInfo.create=false;CODE=cleanCode(m.code);history.replaceState(null,'','phone.html?code='+CODE)}LS.set('sj_pid_'+CODE,pid);if(m.key)LS.set('sj_key_'+CODE,m.key);retry=0;$('#netpill').classList.remove('on')}
+  if(m.t==='hello'){pid=m.pid;if(joinInfo.create){joinInfo.create=false;CODE=cleanCode(m.code);history.replaceState(null,'','phone?code='+CODE)}LS.set('sj_pid_'+CODE,pid);if(m.key)LS.set('sj_key_'+CODE,m.key);retry=0;$('#netpill').classList.remove('on')}
   else if(m.t==='state'){$('#netpill').classList.remove('on');onState(m.s)}
   else if(window.SJFund&&SJFund.onMsg(m)){}
   else if(m.t==='error'){
@@ -881,7 +881,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
  else if(['kick','addBot','fill','start','again'].includes(act)){if(!amHost())return;
   const msg=act==='kick'?{t:'kick',pid:b.dataset.pid}:act==='fill'?{t:'fillBots',n:+b.dataset.n||6}:{t:act};
   if(send(msg)&&(act==='start'||act==='again')){hostBusy=true;lastHtml='';render()}}
- else if(act==='leave'){if(amHost()&&!confirm('Close this room for everyone?'))return;send({t:'leave'});fatal=true;try{LS.set('sj_pid_'+CODE,'')}catch(x){}setTimeout(()=>{try{ws&&ws.close()}catch(x){}location.href='/play.html'},150)}
+ else if(act==='leave'){if(amHost()&&!confirm('Close this room for everyone?'))return;send({t:'leave'});fatal=true;try{LS.set('sj_pid_'+CODE,'')}catch(x){}setTimeout(()=>{try{ws&&ws.close()}catch(x){}location.href='/play'},150)}
  else if(['gstep','gauto','mode','total','fillall','stock','stocks'].includes(act)){if(!amHost()||!S||!hasBudget(S))return;const h=S.host;let m=null;
   if(act==='gstep')m={gifts:Math.max(3,Math.min(12,h.giftCount+(+b.dataset.d)))};
   else if(act==='gauto')m={gifts:null};
@@ -1058,7 +1058,7 @@ function showJoin(err){
    else if(j.phase!=='lobby'&&!LS.get('sj_pid_'+code)){errEl.textContent='This game already started. Ask the host for the next round.';}
    else if(j.players>=12&&!LS.get('sj_pid_'+code)){errEl.textContent='This room is full. 12 players max.';}
    else{LS.set('sj_name',name);LS.set('sj_us',us?'1':'0');CODE=code;pid=LS.get('sj_pid_'+code);joinInfo={name,us};
-    history.replaceState(null,'','phone.html?code='+code);app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Joining room ${code} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
+    history.replaceState(null,'','phone?code='+code);app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Joining room ${code} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
   }catch(x){errEl.textContent='Could not reach the game. Check your connection and try again.'}
   btn.disabled=false;btn.querySelector('b').textContent='JOIN';});
 }

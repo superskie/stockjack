@@ -102,8 +102,8 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
  <div class="tag2">The host funds one pot. Everyone unwraps or steals.<br>Hold a gift at the end, keep the stock.</div>
  <div class="beans" id="beans" aria-hidden="true"></div>
  <div class="actions">
-  <a class="btn host" href="/tv.html"><svg width="46" height="46" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="4.5" y="6.5" width="15" height="8.5" rx="1" fill="#6a3a9a" stroke="#3a1a45" stroke-width="1.2"/><path d="M9 20.5h6M12 17v3.5" stroke="#3a1a45" stroke-width="1.8" stroke-linecap="round"/><path d="m11 8.8 3.2 2-3.2 2z" fill="#f6cf6a"/></svg><span><b>HOST ON THIS SCREEN</b><small>Put it on the TV. Phones join by QR.</small></span></a>
-  <a class="btn hostp" href="/phone.html?host=1"><svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.4" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="7.8" y="5" width="8.4" height="12.5" rx="1" fill="#c8323e" stroke="#3a1a45" stroke-width="1.1"/><path d="M12 8.2v6.6M9.2 10.3h5.6" stroke="#f6cf6a" stroke-width="1.6"/><circle cx="12" cy="19.4" r=".9" fill="#3a1a45"/></svg><span><b>HOST FROM MY PHONE</b><small>No TV needed. Everyone plays on their phone.</small></span></a>
+  <a class="btn host" href="/tv"><svg width="46" height="46" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="4.5" width="19" height="12.5" rx="2" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="4.5" y="6.5" width="15" height="8.5" rx="1" fill="#6a3a9a" stroke="#3a1a45" stroke-width="1.2"/><path d="M9 20.5h6M12 17v3.5" stroke="#3a1a45" stroke-width="1.8" stroke-linecap="round"/><path d="m11 8.8 3.2 2-3.2 2z" fill="#f6cf6a"/></svg><span><b>HOST ON THIS SCREEN</b><small>Put it on the TV. Phones join by QR.</small></span></a>
+  <a class="btn hostp" href="/phone?host=1"><svg width="44" height="44" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="2.4" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6"/><rect x="7.8" y="5" width="8.4" height="12.5" rx="1" fill="#c8323e" stroke="#3a1a45" stroke-width="1.1"/><path d="M12 8.2v6.6M9.2 10.3h5.6" stroke="#f6cf6a" stroke-width="1.6"/><circle cx="12" cy="19.4" r=".9" fill="#3a1a45"/></svg><span><b>HOST FROM MY PHONE</b><small>No TV needed. Everyone plays on their phone.</small></span></a>
   <form class="joinc stk" id="joinf" autocomplete="off" novalidate>
    <h2>Got a room code?</h2>
    <div class="codebox"><div class="cb"></div><div class="cb"></div><div class="cb"></div><div class="cb"></div><input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="go" aria-label="Room code"></div>
@@ -130,7 +130,7 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
 <script>
 'use strict';
 /* /?tv=CODE: open the big screen for a room hosted from a phone */
-{const tv=new URLSearchParams(location.search).get('tv');if(tv&&/^[A-Za-z0-9]{4}$/.test(tv)){try{sessionStorage.setItem('sj_code',tv.toUpperCase())}catch(e){}location.replace('/tv.html?code='+tv.toUpperCase())}}
+{const tv=new URLSearchParams(location.search).get('tv');if(tv&&/^[A-Za-z0-9]{4}$/.test(tv)){try{sessionStorage.setItem('sj_code',tv.toUpperCase())}catch(e){}location.replace('/tv?code='+tv.toUpperCase())}}
 const INK='#3a1a45';
 document.querySelector('.title').innerHTML='STOCKJACK'.split('').map((c,i)=>`<i style="--c:${['#c8323e','#eaa944','#2c8a4a','#e9799c','#6a3a9a'][i%5]}">${c}</i>`).join('');
 /* a few beans, same art as the phone and TV */
@@ -146,7 +146,7 @@ document.getElementById('beans').innerHTML=[['#f59ac0','happy','beanie'],['#7fd3
 /* code boxes */
 const ci=document.getElementById('codein'),boxes=[...document.querySelectorAll('.cb')],err=document.getElementById('err');
 const clean=v=>String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,4);
-/* /play.html?code=ABCD (or ?join=): the room code is typed in for you */
+/* /play?code=ABCD (or ?join=): the room code is typed in for you */
 {const q=new URLSearchParams(location.search),c=clean(q.get('code')||q.get('join'));if(c)ci.value=c}
 const paint=()=>{const v=clean(ci.value);if(ci.value!==v)ci.value=v;boxes.forEach((b,i)=>{b.textContent=v[i]||'';b.classList.toggle('cur',document.activeElement===ci&&i===Math.min(v.length,3))})};
 ['input','focus','blur','keyup'].forEach(e=>ci.addEventListener(e,()=>{paint();if(e==='input')err.textContent=''}));paint();
@@ -155,7 +155,7 @@ document.getElementById('joinf').addEventListener('submit',async e=>{e.preventDe
  const go=document.getElementById('go');go.disabled=true;
  try{const r=await fetch('/api/room/'+code,{cache:'no-store'});const j=await r.json().catch(()=>({}));
   if(!r.ok||!j.ok){err.textContent=`No room called ${code}. Check the code on the TV.`;go.disabled=false;return}}catch(x){}
- location.href='phone.html?code='+code});
+ location.href='phone?code='+code});
 /* how it works sheet */
 const openSheet=o=>{document.body.classList.toggle('open',o);if(o)document.getElementById('closeh').focus()};
 document.getElementById('howbtn').onclick=()=>openSheet(true);

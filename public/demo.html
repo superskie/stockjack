@@ -48,8 +48,8 @@ h1 small{font-family:"Nunito";font-size:20px;color:#fff;-webkit-text-stroke:0;te
 </div>
 <script>
 const paused=new URLSearchParams(location.search).has('paused');
-document.getElementById('tv').src='tv.html'+(paused?'?paused=1':'');
-document.querySelectorAll('.ph iframe').forEach(f=>f.src='phone.html?s='+f.dataset.s);
+document.getElementById('tv').src='tv'+(paused?'?paused=1':'');
+document.querySelectorAll('.ph iframe').forEach(f=>f.src='phone?s='+f.dataset.s);
 const b=document.getElementById('board');
 function fit(){const s=Math.min(innerWidth/1760,innerHeight/990);b.style.transform=`scale(${s}) translate(-50%,-50%)`}
 addEventListener('resize',fit);fit();

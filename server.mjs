@@ -239,12 +239,15 @@ const server = http.createServer((req, res) => {
   if (u.pathname === '/api/health') return json(res, 200, { ok: true, rooms: rooms.size });
   // pretty join links: /j/CODE -> phone
   let p = u.pathname;
-  if (/^\/j\/[A-Za-z0-9]{4}$/.test(p)) { res.writeHead(302, { location: '/phone.html?code=' + p.slice(3).toUpperCase() }); return res.end(); }
+  if (/^\/j\/[A-Za-z0-9]{4}$/.test(p)) { res.writeHead(302, { location: '/phone?code=' + p.slice(3).toUpperCase() }); return res.end(); }
   // old menu links (/?tv=CODE etc.) keep working: the menu now lives at /play.html, the landing at /
   if (p === '/' || p === '/index.html') {
-    if (['tv', 'code', 'join', 'host', 'room'].some(k => u.searchParams.has(k))) { res.writeHead(302, { location: '/play.html' + u.search }); return res.end(); }
+    if (['tv', 'code', 'join', 'host', 'room'].some(k => u.searchParams.has(k))) { res.writeHead(302, { location: '/play' + u.search }); return res.end(); }
     p = '/index.html';
   }
+  // clean URLs: /play.html -> 301 /play, and /play serves play.html
+  if (/^\/[a-z0-9_-]+\.html$/i.test(p) && p !== '/index.html' && (req.method === 'GET' || req.method === 'HEAD')) { res.writeHead(301, { location: p.slice(0, -5) + u.search }); return res.end(); }
+  if (/^\/[a-z0-9_-]+$/i.test(p) && fs.existsSync(path.join(ROOT, p + '.html'))) p += '.html';
   const f = path.join(ROOT, path.normalize(p).replace(/^(\.\.[/\\])+/, ''));
   if (!f.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   const type = MIME[path.extname(f)] || 'application/octet-stream';
