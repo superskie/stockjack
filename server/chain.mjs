@@ -88,9 +88,12 @@ export async function initChain({ dir, log = console.log } = {}) {
   let q = Promise.resolve(), nonce = null;
   function send(params) {
     const run = q.then(async () => {
-      if (nonce == null) nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
-      try { const h = params.abi ? await wallet.writeContract({ ...params, nonce }) : await wallet.sendTransaction({ ...params, nonce }); nonce++; return h; }
-      catch (e) { nonce = null; throw e; }
+      // one retry on a nonce clash (another process using the same relayer key, e.g. a test server)
+      for (let k = 0; ; k++) {
+        if (nonce == null) nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
+        try { const h = params.abi ? await wallet.writeContract({ ...params, nonce }) : await wallet.sendTransaction({ ...params, nonce }); nonce++; return h; }
+        catch (e) { nonce = null; if (k < 1 && /nonce/i.test(String(e.details || e.shortMessage || e.message))) continue; throw e; }
+      }
     });
     q = run.catch(() => {});
     return run;
