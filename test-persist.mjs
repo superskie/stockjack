@@ -47,7 +47,7 @@ async function crash() { const p = srv; p.kill('SIGKILL'); await new Promise(r =
 
 const open = q => new Promise((res, rej) => { const ws = new WebSocket(WS + '?' + q); const st = { ws, msgs: [] }; ws.on('message', d => { const m = JSON.parse(d); st.msgs.push(m); if (m.t === 'state') st.last = m.s; if (m.t === 'hello') st.hello = m; }); ws.on('open', () => res(st)); ws.on('error', rej); });
 const post = body => fetch(BASE + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: keys[body.pid], ...body }) }).then(async r => ({ status: r.status, ...(await r.json()) }));
-const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify({ t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
+const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify(s.finalSwap ? { t: 'keep' } : { t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
 async function newGame(names, { humansPlay = true, bots = 5 } = {}) {
   const tv = await open('role=tv'); await until(() => tv.hello);
   const code = tv.hello.code, phones = {};

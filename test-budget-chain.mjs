@@ -54,7 +54,7 @@ await until(() => mom.last.host.chain?.status === 'awaiting', 20000, 'awaiting')
 send(mom, { t: 'fundSponsor' }); // sponsored demo pot, test-host-fund covers the host wallet path
 await until(() => mom.last.phase === 'play', 10000, 'play');
 check(mom.last.gifts.length === 6 && mom.last.gifts.every(g => !g.open && g.value == null), '6 wrapped gifts, values hidden');
-const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
+const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, s.finalSwap ? { t: 'keep' } : { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
 auto(mom); auto(leo); auto(sam);
 for (const ph of [mom, leo, sam]) if (ph.last.chooser === ph.hello.pid) ph.ws.emit('message', '{"t":"noop"}');
 await until(() => mom.last.phase === 'end', 120000, 'end');

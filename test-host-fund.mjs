@@ -82,7 +82,7 @@ await until(() => tv2.last.players.length === 5, 10000, 'bots');
 send(tv2, { t: 'host', gifts: 6, mode: 'custom', amounts: [5, 10, 25, 50, 5, 5] });
 await until(() => tv2.last.host.giftCount === 6 && tv2.last.host.total === 100, 5000, 'settings');
 let autoOn = true;
-const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (autoOn && s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
+const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (autoOn && s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, s.finalSwap ? { t: 'keep' } : { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
 auto(leo); auto(sam);
 
 // ---------- round 1: host funds from their wallet ----------

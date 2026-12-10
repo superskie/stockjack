@@ -29,7 +29,7 @@ await until(() => tv.last?.host.chain?.status === 'awaiting', 20000, 'awaiting')
 tv.ws.send(JSON.stringify({ t: 'fundSponsor' })); // sponsored demo pot (test-host-fund covers the host wallet)
 await until(() => tv.last?.phase === 'play');
 check(tv.last.host.chain?.escrow?.toLowerCase() === dep.escrow.toLowerCase(), `room ${code} has chain info ${JSON.stringify(tv.last.host.chain)}`);
-const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify({ t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
+const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; const sw = s.finalSwap && s.gifts.find(x => x.open && x.owner && x.owner !== ph.hello.pid && !x.locked); ph.ws.send(JSON.stringify(s.finalSwap ? (sw ? { t: 'swap', gift: sw.id } : { t: 'keep' }) : { t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } }); // final swap: swap, so claims follow the swapped owners
 auto(leo); auto(sam); auto(maya);
 // claim before the end is refused
 const early = await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: privateKeyToAccount(generatePrivateKey()).address });
