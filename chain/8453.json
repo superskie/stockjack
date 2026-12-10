@@ -1,0 +1,80 @@
+{
+  "chainId": 8453,
+  "name": "Base",
+  "explorer": "https://basescan.org",
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "router": "0x13ec78af5E133f0D893805b3A4Ab12605c8B3BB5",
+  "escrow": "0x0caa063fD74a8414af87928EcF396D85940C6408",
+  "escrowVersion": 5,
+  "oracle": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
+  "relayer": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
+  "deployBlock": 68651879,
+  "stocks": {
+    "NVDA": {
+      "address": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "symbol": "NVDAc",
+      "name": "NVIDIA Corporation",
+      "decimals": 8,
+      "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+      "tickSpacing": 10
+    },
+    "AAPL": {
+      "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "symbol": "AAPLc",
+      "name": "Apple Inc.",
+      "decimals": 8,
+      "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0",
+      "tickSpacing": 10
+    },
+    "TSLA": {
+      "address": "0xb2000000000000000000001e800a7f5189430cD0",
+      "symbol": "TSLAc",
+      "name": "Tesla Inc.",
+      "decimals": 8,
+      "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB",
+      "tickSpacing": 10
+    },
+    "GOOGL": {
+      "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "symbol": "GOOGLc",
+      "name": "Alphabet Inc.",
+      "decimals": 8,
+      "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+      "tickSpacing": 10
+    },
+    "MSFT": {
+      "address": "0xB200000000000000000000Ab99cFa739E253872B",
+      "symbol": "MSFTc",
+      "name": "Microsoft Corporation",
+      "decimals": 8,
+      "pool": "0x7103eB3c9590d1281f7dc03b2A9EE27C39dF5D54",
+      "tickSpacing": 10
+    },
+    "AMZN": {
+      "address": "0xb200000000000000000000d9192b6B456483C2E8",
+      "symbol": "AMZNc",
+      "name": "Amazon.com Inc.",
+      "decimals": 8,
+      "pool": "0xd03Bc8C7F2FAedCe2aac81bF0444AEA08Ea06E9b",
+      "tickSpacing": 10
+    },
+    "META": {
+      "address": "0xb2000000000000000000008bC8786B856E61707C",
+      "symbol": "METAc",
+      "name": "Meta Platforms Inc.",
+      "decimals": 8,
+      "pool": "0xEAF57753BC382E0324a1D43F72E7027705a2273E",
+      "tickSpacing": 10
+    }
+  },
+  "deployedAt": "2026-12-10T16:39:39.232Z",
+  "aeroRouter": "0x698cb2b6dd822994581fea6ea4fc755d1363a92f",
+  "maxPot": "25000000",
+  "maxGift": "10000000",
+  "allowlistOn": true,
+  "hosts": [
+    "0x022def9f2C9742c754819b071ad77B105f815887"
+  ],
+  "owner": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
+  "note": "Base mainnet. Coinbase tokenized stocks (B20, 8 decimals) bought on Aerodrome Slipstream."
+}
