@@ -376,7 +376,6 @@ function scrJoin(){
   <div class="codebox" id="codebox">${[0,1,2,3].map(i=>`<div class="cb" data-i="${i}"></div>`).join('')}<input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="next" aria-label="Room code" value="${esc(CODE)}"></div>
   <label class="lbl" for="namein">YOUR NAME</label>
   <input class="txt" id="namein" maxlength="14" autocomplete="nickname" enterkeyhint="go" placeholder="Grandma Rosa" value="${esc(name)}">
-  <label class="chk"><input type="checkbox" id="usin"${LS.get('sj_us')==='1'?' checked':''}><span class="bx"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="#fff6e4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>I am a US person<small>You can play. Your gift goes back to the host at the end.</small></span></label>
   <div class="err" id="joinerr" role="alert"></div>
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>JOIN</b><small>No app, no wallet, no money needed</small></span></button>
  </form>
@@ -421,7 +420,6 @@ function scrCreate(){
  <form class="card stk" id="createf" autocomplete="off" novalidate>
   <label class="lbl" for="namein">YOUR NAME</label>
   <input class="txt" id="namein" maxlength="14" autocomplete="nickname" enterkeyhint="go" placeholder="Mom" value="${esc(name)}">
-  <label class="chk"><input type="checkbox" id="usin"${LS.get('sj_us')==='1'?' checked':''}><span class="bx"><svg width="20" height="20" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7" fill="none" stroke="#fff6e4" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span>I am a US person<small>You can host and play. Claims are not available to US persons.</small></span></label>
   <div class="err" id="joinerr" role="alert"></div>
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>CREATE GAME</b><small>You get a code and a QR to share</small></span></button>
  </form>
@@ -508,11 +506,10 @@ function scrEnd(s,me,g){
  const opened=s.gifts.filter(x=>x.open).length;
  const tail=PH()?finale(s,me)+(amHost()?`<button class="btn again" data-act="again"${hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>PLAY AGAIN</b><small>Same players, fresh gifts</small></span></button>`:`<div class="pill pine">${esc(nm(s.hostPid))} can start another round</div>`):'';
  if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+hostGone()+`<h1>That's a <em>wrap!</em></h1><div class="sub">${PH()?'Thanks for playing. Here is the final table.':'Thanks for playing. Check the TV for the final table.'}</div>${tail}<a class="linkish" href="/">Back to menu</a>`;
- const us=!!me.us;const claimed=LS.get(claimKey())==='1';const onc=chainOn(s);const cl=me.claim||myClaim;
- const action=us?`<div class="usnote stk">${GIFT_SVG(34)}<span><b>Your gift goes back to the host</b>Thanks for playing. Claims are not available to US persons.</span></div>`
-  :onc?chainAction(s,me,g,cl)
+ const us=false;const claimed=LS.get(claimKey())==='1';const onc=chainOn(s);const cl=me.claim||myClaim;
+ const action=onc?chainAction(s,me,g,cl)
   :claimed?`<div class="claimed stk">${CHECK} Claimed (testnet demo)</div>`
-  :`<div class="ok">${CHECK}You can claim in your region</div><button class="btn gold" data-act="claim"${claiming?' disabled':''}>${KEY}<span><b>${claiming?'CLAIMING...':'CLAIM ON TESTNET'}</b><small>Testnet demo claim on Base Sepolia</small></span></button>`;
+  :`<div class="ok">${CHECK}Your stock is ready to claim</div><button class="btn gold" data-act="claim"${claiming?' disabled':''}>${KEY}<span><b>${claiming?'CLAIMING...':'CLAIM ON TESTNET'}</b><small>Testnet demo claim on Base Sepolia</small></span></button>`;
  return `<div class="confetti">${cf}</div>`+head(me,`Game over · ${opened} of ${s.total} opened`)+hostGone()+
  `<h1>You're taking home <em>${esc(g.ticker)}!</em></h1><div class="sub">${funny(g)}</div>
  <div class="stage" style="height:206px"><div class="rays"></div>${coin(g,1)}<div class="peek">${bean(me,88)}</div></div>
@@ -534,7 +531,7 @@ function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
   <div class="rcpt stk"><b>${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
  const busy=claiming||(cl&&cl.status==='pending');
  if(busy)return `<button class="btn gold" disabled>${KEY}<span><b>CLAIMING...</b><small>Sending your stock on ${net}</small></span></button>`;
- return `<div class="ok">${CHECK}You can claim in your region</div><button class="btn gold" data-act="claimpk">${KEY}<span><b>CLAIM WITH PASSKEY</b><small>Free. Base Account on ${net}</small></span></button>
+ return `<div class="ok">${CHECK}Your stock is ready to claim</div><button class="btn gold" data-act="claimpk">${KEY}<span><b>CLAIM WITH PASSKEY</b><small>Free. Base Account on ${net}</small></span></button>
   ${pasteOpen?`<div class="paste"><input class="txt" id="addrin" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x..." value="${esc(addrVal)}"><button class="btn mid" data-act="claimaddr">${GIFT_SVG(36)}<span><b>SEND IT HERE</b><small>Any Base wallet address</small></span></button></div>`
   :`<button class="linkish sm" data-act="paste">Paste a wallet address instead</button>`}`}
 let myClaim=null,pasteOpen=false,addrVal='',baP=null,baProv=null;
@@ -670,7 +667,7 @@ window.__evShown=shownEv;
 function showCreate(err){
  app.innerHTML=scrCreate();lastHtml='';
  const ni=$('#namein'),errEl=$('#joinerr');if(err)errEl.textContent=err;
- $('#createf').addEventListener('submit',ev=>{ev.preventDefault();errEl.textContent='';const name=ni.value.trim(),us=$('#usin').checked;
+ $('#createf').addEventListener('submit',ev=>{ev.preventDefault();errEl.textContent='';const name=ni.value.trim(),us=false;
   if(!name){errEl.textContent='Pick a name so everyone knows who to thank.';ni.focus();return}
   if(PREVIEW){errEl.textContent='Preview mode. Creating is off here.';return}
   LS.set('sj_name',name);LS.set('sj_us',us?'1':'0');pid=null;CODE='';joinInfo={name,us,create:true};loadQR();
@@ -687,7 +684,7 @@ function showJoin(err){
  ci.addEventListener('keyup',paint);
  paint();if(err)errEl.textContent=err;
  $('#joinf').addEventListener('submit',async ev=>{ev.preventDefault();errEl.textContent='';
-  const code=cleanCode(ci.value),name=ni.value.trim(),us=$('#usin').checked;
+  const code=cleanCode(ci.value),name=ni.value.trim(),us=false;
   if(code.length!==4){errEl.textContent='The room code has 4 letters. Check the TV.';ci.focus();return}
   if(!name){errEl.textContent='Pick a name so everyone knows who to blame.';ni.focus();return}
   if(PREVIEW){errEl.textContent='Preview mode. Joining is off here.';return}
@@ -729,7 +726,7 @@ function sample(kind){
   const r=sample(PREVIEW)||sample('turn');pid=r[0];CODE=r[1].code;lastEv=999;onState(r[1]);return}
  const stored=CODE&&LS.get('sj_pid_'+CODE);const name=LS.get('sj_name');
  if(!CODE&&HOSTQ){showCreate();return}
- if(CODE&&stored&&name){pid=stored;joinInfo={name,us:LS.get('sj_us')==='1'};app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Reconnecting to ${CODE} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
+ if(CODE&&stored&&name){pid=stored;joinInfo={name,us:false};app.innerHTML=brand()+`<div class="pill" style="margin-top:30px">Reconnecting to ${CODE} <span class="dots"><i></i><i></i><i></i></span></div>`;connect();return}
  showJoin();
  if(CODE){fetch('/api/room/'+CODE,{cache:'no-store'}).then(r=>r.json()).then(j=>{const e=$('#joinerr');if(!e)return;if(!j.ok)e.textContent=`No room called ${CODE}. Check the code on the TV.`;else if(j.phase!=='lobby')e.textContent='This game already started. Ask the host for the next round.'}).catch(()=>{});
   setTimeout(()=>{const n=$('#namein');if(n&&!n.value)n.focus()},50)}

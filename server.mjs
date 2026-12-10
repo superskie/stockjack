@@ -80,7 +80,7 @@ wss.on('connection', (ws, req) => {
     else {
       if (entry.room.phase !== 'lobby') { send({ t: 'error', err: 'This game already started. Ask the host for the next round.', fatal: true }); return ws.close(); }
       pid = uid();
-      const r = G.addPlayer(entry.room, { id: pid, name: q.get('name'), us: q.get('us') === '1' });
+      const r = G.addPlayer(entry.room, { id: pid, name: q.get('name'), us: false });
       if (r.err) { send({ t: 'error', err: r.err, fatal: true }); return ws.close(); }
       if (entry.creating) { entry.room.hostPid = pid; entry.room.host.name = r.player.name; entry.creating = false; }
     }
@@ -137,7 +137,6 @@ async function apiClaim(req, res) {
   if (room.phase !== 'end') return json(res, 409, { ok: false, err: 'The game is not over yet' });
   const p = room.players.find(x => x.id === body.pid && !x.bot);
   if (!p) return json(res, 404, { ok: false, err: 'Player not found' });
-  if (p.us) return json(res, 403, { ok: false, err: 'Claims are not available to US persons' });
   const giftIdx = room.gifts.findIndex(g => g.owner === p.id);
   if (giftIdx < 0) return json(res, 409, { ok: false, err: 'You do not hold a gift' });
   if (!CHAIN || !CHAIN.isFunding(room)) return json(res, 409, { ok: false, err: 'This game is not on chain. Use the demo claim.', demo: true });

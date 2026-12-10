@@ -20,7 +20,7 @@ let fails = 0; const check = (ok, msg) => { console.log((ok ? 'PASS ' : 'FAIL ')
 
 const tv = await open('role=tv'); await until(() => tv.hello);
 const code = tv.hello.code;
-const leo = await open(`role=phone&code=${code}&name=Leo`), sam = await open(`role=phone&code=${code}&name=Sam&us=1`), maya = await open(`role=phone&code=${code}&name=Maya`);
+const leo = await open(`role=phone&code=${code}&name=Leo`), sam = await open(`role=phone&code=${code}&name=Sam`), maya = await open(`role=phone&code=${code}&name=Maya`);
 await until(() => leo.hello && sam.hello && maya.hello);
 tv.ws.send(JSON.stringify({ t: 'speed', ms: 300 })); tv.ws.send(JSON.stringify({ t: 'fillBots', n: 5 }));
 await until(() => tv.last?.players.length === 5);
@@ -49,8 +49,8 @@ const bal = await pub.readContract({ address: tok, abi: erc, functionName: 'bala
 check(bal > 0n, `on-chain balance of ${fresh}: ${bal} ${await pub.readContract({ address: tok, abi: erc, functionName: 'symbol' })}`);
 const r2 = await post({ code, pid: leo.hello.pid, address: fresh });
 check(r2.status === 409 && r2.err === 'Already claimed', 'double claim rejected: ' + r2.err);
-const r3 = await post({ code, pid: sam.hello.pid, address: fresh });
-check(r3.status === 403, 'US player claim rejected: ' + r3.err);
+const r3 = await post({ code, pid: sam.hello.pid, address: '0x000000000000000000000000000000000000bEEF' });
+check(r3.ok, 'second player (Sam) claimed: ' + (r3.tx || r3.err));
 await until(() => leo.last.players.find(p => p.id === leo.hello.pid)?.claim?.tx === r1.tx, 5000, 'claim in state');
 check(true, 'claim receipt visible in room state');
 // reconnecting phone sees its claim

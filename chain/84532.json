@@ -1,0 +1,87 @@
+{
+  "chainId": 84532,
+  "name": "Base Sepolia",
+  "explorer": "https://sepolia.basescan.org",
+  "usdc": "0xc7027c57132f54ca708590e73b8104b3ea227c0c",
+  "router": "0x821a9f2c9a2a5b5f6afde81621f94dc2b8b5d924",
+  "escrow": "0xdbcf74be9ee2eb9fd2cd8451cbe87073073410f3",
+  "oracle": "0x6b6006946aB90A391f8185a671c868ac33eA8084",
+  "relayer": "0x6b6006946aB90A391f8185a671c868ac33eA8084",
+  "stocks": {
+    "NVDA": {
+      "address": "0x7710e4da60a19b05d588f28eb8ec952d65ec5a94",
+      "symbol": "tNVDA",
+      "name": "NVIDIA testnet stock (Stockjack)",
+      "price": 180
+    },
+    "AAPL": {
+      "address": "0xf4f1f1c7da3e91de898ed7f07b968ca66a4dbacc",
+      "symbol": "tAAPL",
+      "name": "Apple testnet stock (Stockjack)",
+      "price": 250
+    },
+    "TSLA": {
+      "address": "0xe6284a81b2bb98292ca7c25e4583e5047ab358d9",
+      "symbol": "tTSLA",
+      "name": "Tesla testnet stock (Stockjack)",
+      "price": 400
+    },
+    "GOOGL": {
+      "address": "0x7ca5c96882ea9f63c16ee7d92d3a35c95b6b5ac8",
+      "symbol": "tGOOGL",
+      "name": "Alphabet testnet stock (Stockjack)",
+      "price": 300
+    },
+    "AMZN": {
+      "address": "0x489fcb1fbda0fed100cedc60d13b62b18d19bed6",
+      "symbol": "tAMZN",
+      "name": "Amazon testnet stock (Stockjack)",
+      "price": 230
+    },
+    "META": {
+      "address": "0xef8664b9c26ad051338ce7e980c3342e64ed2f84",
+      "symbol": "tMETA",
+      "name": "Meta testnet stock (Stockjack)",
+      "price": 650
+    },
+    "MSFT": {
+      "address": "0xeba25aeaee64333df84037bd502fea7c49dd4112",
+      "symbol": "tMSFT",
+      "name": "Microsoft testnet stock (Stockjack)",
+      "price": 480
+    },
+    "NFLX": {
+      "address": "0x1b4707b87b5f577495e0a59fd428285ca7f51f6d",
+      "symbol": "tNFLX",
+      "name": "Netflix testnet stock (Stockjack)",
+      "price": 95
+    },
+    "COIN": {
+      "address": "0x234a396b544531cc5abfb774c0fa97d70c929de4",
+      "symbol": "tCOIN",
+      "name": "Coinbase testnet stock (Stockjack)",
+      "price": 270
+    },
+    "AMD": {
+      "address": "0xd16b1f3ac170698a1cca427b9ad15d9f9051a1cc",
+      "symbol": "tAMD",
+      "name": "AMD testnet stock (Stockjack)",
+      "price": 210
+    },
+    "DIS": {
+      "address": "0x30d2c5ef1b6916c5db3af91bf2bd75fcef23b786",
+      "symbol": "tDIS",
+      "name": "Disney testnet stock (Stockjack)",
+      "price": 112
+    },
+    "NKE": {
+      "address": "0x1f7b07655ab77e86f8709dd7aa6978cfd72fe676",
+      "symbol": "tNKE",
+      "name": "Nike testnet stock (Stockjack)",
+      "price": 65
+    }
+  },
+  "deployBlock": 69696762,
+  "deployedAt": "2026-12-10T00:07:01.195Z",
+  "note": "Testnet mocks. tSTOCK tokens are not Coinbase tokenized stocks and have no value."
+}
