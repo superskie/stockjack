@@ -30,6 +30,7 @@ function viewOf(room) {
 }
 function broadcast(entry) {
   if (entry.closed) return;
+  maybeReturnLeftovers(entry);
   store.save(entry.room); // debounced, every state change
   const v = JSON.stringify({ t: 'state', s: viewOf(entry.room) });
   for (const ws of entry.socks) if (ws.readyState === 1) ws.send(v);
@@ -37,7 +38,21 @@ function broadcast(entry) {
 const newEntry = room => { const e = { room, socks: new Set(), tvs: 0 }; rooms.set(room.code, e); return e; };
 // chain callbacks for a room: ignore updates for a room object that was replaced ('again')
 const onChain = (entry, room) => urgent => { if (entry.room !== room) return; broadcast(entry); if (urgent) store.flush(room); };
-const chainBusy = room => room.host?.chain?.status === 'funding' || Object.values(room.claims || {}).some(c => c.status === 'pending');
+const chainBusy = room => room.host?.chain?.status === 'funding' || room.host?.returned?.status === 'pending' || Object.values(room.claims || {}).some(c => c.status === 'pending');
+// Game over on a funded pot: unopened gifts go back to the host on chain (once per room object; reruns after a restart).
+const returning = new WeakSet();
+function maybeReturnLeftovers(entry) {
+  const room = entry.room;
+  if (!CHAIN || returning.has(room) || room.phase !== 'end' || room.host?.chain?.potId == null) return;
+  const st = room.host.returned?.status;
+  if (st === 'done' || !room.gifts.some(g => !g.open)) return;
+  returning.add(room);
+  const up = onChain(entry, room);
+  CHAIN.returnLeftovers(room, up).catch(e => {
+    console.log('chain: returning leftovers failed for ' + room.code + ': ' + (e.shortMessage || e.message));
+    room.host.returned = { ...(room.host.returned || {}), status: 'error' }; up(true);
+  });
+}
 
 // Room from memory, or lazily restored from disk (ended rooms stay claimable for 15 days).
 function getEntry(code) {
@@ -131,10 +146,10 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'fillBots') { while (room.players.length < (m.n || 8) && !r.err) r = G.addBot(room, now); }
       else if (m.t === 'kick') G.removePlayer(room, m.pid);
       else if (m.t === 'start') { r = G.start(room, now); if (r.ok && CHAIN && CHAIN.isReady()) { try { CHAIN.fundRoom(room, onChain(entry, room)); } catch (e) { console.log('chain: fund error', e.message); } } }
-      else if (m.t === 'host') { Object.assign(room.host, { name: String(m.name || room.host.name).slice(0, 20), perGift: Math.max(1, Math.min(100, +m.perGift || room.host.perGift)) }); }
+      else if (m.t === 'host') r = G.setHost(room, m);
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
-      else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null, fundTx: null, chain: G.createRoom('x').host.chain }; for (const p of old.players.filter(p => p.bot || p.connected || p.id === old.hostPid)) G.addPlayer(fresh, p); fresh.hostPid = old.hostPid; entry.room = fresh; }
+      else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null, fundTx: null, returned: undefined, chain: G.createRoom('x').host.chain }; for (const p of old.players.filter(p => p.bot || p.connected || p.id === old.hostPid)) G.addPlayer(fresh, p); fresh.hostPid = old.hostPid; entry.room = fresh; }
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }

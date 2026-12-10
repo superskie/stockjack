@@ -46,8 +46,53 @@ contract EscrowTest {
     function _open() internal returns (uint256 id) {
         address[] memory st = new address[](3);
         st[0] = address(nvda); st[1] = address(aapl); st[2] = address(tsla);
+        uint256[] memory am = new uint256[](3);
+        am[0] = 10e6; am[1] = 10e6; am[2] = 10e6;
         vm.prank(host);
-        id = esc.openPot(bytes32("ROOM"), st, 10e6);
+        id = esc.openPot(bytes32("ROOM"), st, am);
+    }
+
+    /// 6 gifts with uneven amounts [5,10,25,50,5,5] over 3 stocks (repeats allowed)
+    function _openUneven() internal returns (uint256 id, address[] memory st, uint256[] memory am) {
+        st = new address[](6); am = new uint256[](6);
+        st[0] = address(nvda); st[1] = address(aapl); st[2] = address(tsla); st[3] = address(nvda); st[4] = address(aapl); st[5] = address(tsla);
+        am[0] = 5e6; am[1] = 10e6; am[2] = 25e6; am[3] = 50e6; am[4] = 5e6; am[5] = 5e6;
+        vm.prank(host);
+        id = esc.openPot(bytes32("ROOM6"), st, am);
+    }
+
+    function test_open_uneven() public {
+        (uint256 id, address[] memory st, uint256[] memory am) = _openUneven();
+        _eq(usdc.balanceOf(host), 1000e6 - 100e6, "host paid the sum (100)");
+        _eq(usdc.balanceOf(address(router)), 100e6, "router got the sum");
+        _eq(usdc.balanceOf(address(esc)), 0, "escrow keeps no usdc");
+        StockjackEscrow.Gift[] memory g = esc.getGifts(id);
+        _eq(g.length, 6, "6 gifts");
+        for (uint256 i; i < 6; ++i) {
+            require(g[i].token == st[i], "token order");
+            _eq(g[i].amount, am[i] * 1e18 / router.priceOf(st[i]), "gift amount at router price");
+        }
+        _eq(esc.getPot(id).total, 100e6, "pot total");
+        _eq(nvda.balanceOf(address(esc)), g[0].amount + g[3].amount, "escrow holds both nvda gifts");
+        // a winner claims gift 3 ($50 NVDA), two leftovers go back to the host via oracle claims
+        esc.claim(id, 3, winner, _sig(ORACLE_PK, id, 3, winner));
+        _eq(nvda.balanceOf(winner), uint256(50e6) * 1e18 / 180e6, "winner got $50 of nvda");
+        esc.claim(id, 4, host, _sig(ORACLE_PK, id, 4, host));
+        esc.claim(id, 5, host, _sig(ORACLE_PK, id, 5, host));
+        _eq(aapl.balanceOf(host), uint256(5e6) * 1e18 / 250e6, "leftover aapl back to host");
+        _eq(tsla.balanceOf(host), uint256(5e6) * 1e18 / 400e6, "leftover tsla back to host");
+    }
+
+    function test_open_rejects_bad_input() public {
+        address[] memory st = new address[](2); st[0] = address(nvda); st[1] = address(aapl);
+        uint256[] memory am = new uint256[](1); am[0] = 10e6;
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Empty.selector);
+        esc.openPot(bytes32("X"), st, am);
+        uint256[] memory am2 = new uint256[](2); am2[0] = 10e6; am2[1] = 0;
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Empty.selector);
+        esc.openPot(bytes32("X"), st, am2);
     }
 
     function _sig(uint256 pk, uint256 potId, uint256 idx, address to) internal returns (bytes memory) {

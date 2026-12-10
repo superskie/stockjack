@@ -2,6 +2,9 @@
 // Usage (from app/): forge build in contracts/, then
 //   RPC_URL=http://127.0.0.1:8545 node contracts/deploy.mjs
 //   RPC_URL=https://sepolia.base.org node contracts/deploy.mjs
+//   ESCROW_ONLY=1 RPC_URL=... node contracts/deploy.mjs   redeploy only the escrow, reuse USDC/router/stocks
+//     from chain/<chainId>.json. The previous escrow is kept in `legacyEscrows` so rooms funded on it
+//     can still claim (rooms store the escrow they were funded on).
 // Key: read from STOCKJACK_KEY_FILE (default ~/.stockjack/relayer.key). The deployer is the
 // owner, the USDC minter, the pot host (sponsor) and the claim oracle.
 import fs from 'node:fs';
@@ -40,6 +43,19 @@ async function call(address, file, name, fn, args) {
 }
 
 console.log('chain', chainId, 'deployer', account.address, 'balance', await pub.getBalance({ address: account.address }));
+const dir = path.join(HERE, '..', 'chain'); fs.mkdirSync(dir, { recursive: true });
+if (process.env.ESCROW_ONLY) {
+  const f = path.join(dir, chainId + '.json'), cur = JSON.parse(fs.readFileSync(f, 'utf8'));
+  const { abi } = art('TestStockRouter.sol', 'TestStockRouter');
+  for (const [t, s] of Object.entries(cur.stocks)) { const p = await pub.readContract({ address: cur.router, abi, functionName: 'priceOf', args: [s.address] }); if (p === 0n) throw new Error('router has no price for ' + t); }
+  const escrow = await deploy('StockjackEscrow.sol', 'StockjackEscrow', [account.address, cur.usdc, cur.router, account.address]);
+  const legacy = [...(cur.legacyEscrows || []), { address: cur.escrow, deployBlock: cur.deployBlock, deployedAt: cur.deployedAt, openPot: 'perGift' }];
+  const block = await pub.getBlockNumber();
+  const out = { ...cur, escrow, escrowDeployBlock: Number(block), escrowDeployedAt: new Date().toISOString(), legacyEscrows: legacy };
+  fs.writeFileSync(f, JSON.stringify(out, null, 2) + '\n');
+  console.log('wrote chain/' + chainId + '.json escrow', escrow, '(legacy', legacy.map(l => l.address).join(', ') + ')');
+  process.exit(0);
+}
 const usdc = await deploy('Tokens.sol', 'TestUSDC', [account.address]);
 const router = await deploy('TestStockRouter.sol', 'TestStockRouter', [account.address, usdc]);
 const escrow = await deploy('StockjackEscrow.sol', 'StockjackEscrow', [account.address, usdc, router, account.address]);
@@ -60,6 +76,5 @@ const block = await pub.getBlockNumber();
 const out = { chainId, name: chainId === 84532 ? 'Base Sepolia' : chainId === 8453 ? 'Base' : 'Local testnet',
   explorer: chainId === 84532 ? 'https://sepolia.basescan.org' : null, usdc, router, escrow, oracle: account.address, relayer: account.address,
   stocks, deployBlock: Number(block), deployedAt: new Date().toISOString(), note: 'Testnet mocks. tSTOCK tokens are not Coinbase tokenized stocks and have no value.' };
-const dir = path.join(HERE, '..', 'chain'); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, chainId + '.json'), JSON.stringify(out, null, 2) + '\n');
 console.log('wrote chain/' + chainId + '.json escrow', escrow);
