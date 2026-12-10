@@ -4,6 +4,7 @@ pragma solidity ^0.8.24;
 import {TestUSDC, TestStock} from "../src/Tokens.sol";
 import {TestStockRouter} from "../src/TestStockRouter.sol";
 import {StockjackEscrow} from "../src/StockjackEscrow.sol";
+import {IStockRouter} from "../src/IStockRouter.sol";
 
 // Minimal cheatcode interface (no forge-std vendored, keeps the repo small).
 interface Vm {
@@ -37,7 +38,7 @@ contract EscrowTest {
         oracle = vm.addr(ORACLE_PK); host = vm.addr(HOST_PK);
         usdc = new TestUSDC(address(this));
         router = new TestStockRouter(address(this), usdc);
-        esc = new StockjackEscrow(address(this), usdc, router, oracle);
+        esc = new StockjackEscrow(address(this), usdc, IStockRouter(address(router)), oracle);
         nvda = _stock("NVIDIA testnet stock (Stockjack)", "tNVDA", "NVDA", 180e6);
         aapl = _stock("Apple testnet stock (Stockjack)", "tAAPL", "AAPL", 250e6);
         tsla = _stock("Tesla testnet stock (Stockjack)", "tTSLA", "TSLA", 400e6);
@@ -268,6 +269,111 @@ contract EscrowTest {
         bytes memory late = _sig(ORACLE_PK, id, 1, winner);
         vm.expectRevert(StockjackEscrow.AlreadyClaimed.selector);
         esc.claim(id, 1, winner, late);
+    }
+
+    /* ---- v4 guards ---- */
+    function _one(uint256 amt) internal view returns (address[] memory st, uint256[] memory am, uint256[] memory mo) {
+        st = new address[](1); st[0] = address(nvda);
+        am = new uint256[](1); am[0] = amt;
+        mo = _min(st, am);
+    }
+
+    function test_v4_defaults_and_no_standing_allowance() public {
+        _eq(esc.VERSION(), 4, "version");
+        _eq(esc.maxPot(), 0, "no pot cap by default");
+        _eq(esc.maxGift(), 0, "no gift cap by default");
+        require(!esc.openPaused() && !esc.allowlistOn(), "switches off by default");
+        _eq(usdc.allowance(address(esc), address(router)), 0, "no allowance before");
+        _open();
+        _eq(usdc.allowance(address(esc), address(router)), 0, "no allowance after");
+    }
+
+    function test_maxPot() public {
+        esc.setMaxPot(25e6);
+        address[] memory st = new address[](3);
+        st[0] = address(nvda); st[1] = address(aapl); st[2] = address(tsla);
+        uint256[] memory am = new uint256[](3);
+        am[0] = 10e6; am[1] = 10e6; am[2] = 5e6 + 1;
+        uint256[] memory mo = _min(st, am);
+        vm.prank(host);
+        vm.expectRevert(abi.encodeWithSelector(StockjackEscrow.PotTooBig.selector, uint256(25e6 + 1), uint256(25e6)));
+        esc.openPot(bytes32("CAP"), st, am, mo);
+        am[2] = 5e6; // exactly at the cap is fine
+        mo = _min(st, am);
+        vm.prank(host);
+        uint256 id = esc.openPot(bytes32("CAP"), st, am, mo);
+        _eq(esc.getPot(id).total, 25e6, "pot at the cap");
+        esc.setMaxPot(0); // 0 = no cap
+        _openUneven();
+    }
+
+    function test_maxGift() public {
+        esc.setMaxGift(10e6);
+        (address[] memory st, uint256[] memory am, uint256[] memory mo) = _one(10e6 + 1);
+        vm.prank(host);
+        vm.expectRevert(abi.encodeWithSelector(StockjackEscrow.GiftTooBig.selector, uint256(0), uint256(10e6 + 1), uint256(10e6)));
+        esc.openPot(bytes32("GIFT"), st, am, mo);
+        _open(); // 3 x $10 is fine
+        esc.setMaxGift(0);
+        _openUneven(); // has a $50 gift
+    }
+
+    function test_openPaused_blocks_only_open() public {
+        uint256 a = _open(); uint256 b = _open(); uint256 c = _open();
+        esc.setOpenPaused(true);
+        (address[] memory st, uint256[] memory am, uint256[] memory mo) = _one(5e6);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.OpenPaused.selector);
+        esc.openPot(bytes32("P"), st, am, mo);
+        // claim, cancel and reclaim all still work while paused
+        esc.claim(a, 0, winner, _sig(ORACLE_PK, a, 0, winner));
+        _eq(nvda.balanceOf(winner), uint256(10e6) * 1e18 / 180e6, "claim while paused");
+        bytes memory cs = _csig(ORACLE_PK, b);
+        vm.prank(host); esc.cancel(b, cs);
+        require(esc.cancelled(b), "cancel while paused");
+        vm.warp(block.timestamp + 14 days);
+        vm.prank(host); esc.reclaim(c);
+        require(esc.getGift(c, 2).claimed, "reclaim while paused");
+        esc.setOpenPaused(false);
+        vm.prank(host);
+        esc.openPot(bytes32("P"), st, am, mo);
+    }
+
+    function test_allowlist() public {
+        esc.setAllowlistOn(true);
+        (address[] memory st, uint256[] memory am, uint256[] memory mo) = _one(5e6);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.HostNotAllowed.selector);
+        esc.openPot(bytes32("A"), st, am, mo);
+        esc.setHostAllowed(host, true);
+        require(esc.hostAllowed(host), "getter");
+        vm.prank(host);
+        uint256 id = esc.openPot(bytes32("A"), st, am, mo);
+        // a claim to someone who is not on the host allowlist is unaffected
+        esc.claim(id, 0, winner, _sig(ORACLE_PK, id, 0, winner));
+        esc.setHostAllowed(host, false);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.HostNotAllowed.selector);
+        esc.openPot(bytes32("A"), st, am, mo);
+        address[] memory hs = new address[](2); hs[0] = host; hs[1] = winner;
+        esc.setHostsAllowed(hs, true);
+        require(esc.hostAllowed(host) && esc.hostAllowed(winner), "batch allow");
+        esc.setAllowlistOn(false);
+        vm.prank(host);
+        esc.openPot(bytes32("A"), st, am, mo);
+    }
+
+    function test_guard_setters_are_owner_only() public {
+        bytes4 no = bytes4(keccak256("NotOwner()"));
+        vm.startPrank(host);
+        vm.expectRevert(no); esc.setMaxPot(1);
+        vm.expectRevert(no); esc.setMaxGift(1);
+        vm.expectRevert(no); esc.setOpenPaused(true);
+        vm.expectRevert(no); esc.setAllowlistOn(true);
+        vm.expectRevert(no); esc.setHostAllowed(host, true);
+        vm.expectRevert(no); esc.setHostsAllowed(new address[](0), true);
+        vm.expectRevert(no); esc.setOracle(host);
+        vm.stopPrank();
     }
 
     function test_only_owner_mints() public {

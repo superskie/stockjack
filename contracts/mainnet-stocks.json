@@ -1,0 +1,80 @@
+{
+  "chainId": 8453,
+  "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  "aeroRouter": "0x698cb2b6dd822994581fea6ea4fc755d1363a92f",
+  "aeroFactory": "0xf8f2eb4940cfe7d13603dddd87f123820fc061ef",
+  "verifiedAtBlock": 68640472,
+  "note": "Pools found with factory.getPool(USDC, stock, tickSpacing) on Base mainnet. USDC is token0 in every pool. fee is the pool's fee() at the verified block in 1e-6 units (500 = 0.05%); Slipstream fees can be changed by Aerodrome, the router reads it live.",
+  "stocks": [
+    {
+      "ticker": "NVDA",
+      "address": "0xb20000000000000000000078ee7ce2fE4908108C",
+      "symbol": "NVDAc",
+      "name": "NVIDIA Corporation",
+      "decimals": 8,
+      "pool": "0x853F5f1B92b16714Fe6CDA67CAad0856B83C7ab9",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "AAPL",
+      "address": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+      "symbol": "AAPLc",
+      "name": "Apple Inc.",
+      "decimals": 8,
+      "pool": "0xA3b1E3f9747065e2073722Ff4c9027d3eA4994F0",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "TSLA",
+      "address": "0xb2000000000000000000001e800a7f5189430cD0",
+      "symbol": "TSLAc",
+      "name": "Tesla Inc.",
+      "decimals": 8,
+      "pool": "0x469337fDcc5E8f38e2E4B670B04F57865D13a7BB",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "GOOGL",
+      "address": "0xb2000000000000000000002D0BA3164cc74f58B7",
+      "symbol": "GOOGLc",
+      "name": "Alphabet Inc.",
+      "decimals": 8,
+      "pool": "0xB1987CAD1682841b4b641d50E520777eC5Ab5542",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "MSFT",
+      "address": "0xB200000000000000000000Ab99cFa739E253872B",
+      "symbol": "MSFTc",
+      "name": "Microsoft Corporation",
+      "decimals": 8,
+      "pool": "0x7103eB3c9590d1281f7dc03b2A9EE27C39dF5D54",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "AMZN",
+      "address": "0xb200000000000000000000d9192b6B456483C2E8",
+      "symbol": "AMZNc",
+      "name": "Amazon.com Inc.",
+      "decimals": 8,
+      "pool": "0xd03Bc8C7F2FAedCe2aac81bF0444AEA08Ea06E9b",
+      "tickSpacing": 10,
+      "fee": 500
+    },
+    {
+      "ticker": "META",
+      "address": "0xb2000000000000000000008bC8786B856E61707C",
+      "symbol": "METAc",
+      "name": "Meta Platforms Inc.",
+      "decimals": 8,
+      "pool": "0xEAF57753BC382E0324a1D43F72E7027705a2273E",
+      "tickSpacing": 10,
+      "fee": 500
+    }
+  ]
+}

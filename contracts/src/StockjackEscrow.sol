@@ -2,9 +2,9 @@
 pragma solidity ^0.8.24;
 
 import {Owned, ERC20} from "./Tokens.sol";
-import {TestStockRouter} from "./TestStockRouter.sol";
+import {IStockRouter} from "./IStockRouter.sol";
 
-/// Stockjack pot escrow (v3). The host funds one pot in USDC from their own wallet, it is swapped
+/// Stockjack pot escrow (v4). The host funds one pot in USDC from their own wallet, it is swapped
 /// into one stock gift per amount (the host picks how many gifts and what each one is worth).
 /// Gifts sit here, never in a Stockjack wallet. A winner claims with an EIP-712 ticket signed by
 /// the game oracle (the server that ran the game). Anyone may submit the claim (gasless for the
@@ -12,16 +12,21 @@ import {TestStockRouter} from "./TestStockRouter.sol";
 /// go back to the host after 14 days. Before any claim the host may cancel with an oracle-signed
 /// ticket (game aborted) and gets every gift back.
 /// v3 hardening: checked token transfers, per-gift minimum swap output, host cancel.
+/// v4 (mainnet): the router is any IStockRouter (testnet mock or the Aerodrome adapter), USDC is
+/// approved to the router per pot for the exact total (no standing allowance), and the owner has
+/// safety switches that only ever restrict openPot: maxPot, maxGift, openPaused, host allowlist.
+/// The owner can NOT touch funded gifts: claim, cancel and reclaim have no owner gate or pause.
 contract StockjackEscrow is Owned {
     struct Gift { address token; uint256 amount; bool claimed; }
     struct Pot { address host; address oracle; bytes32 room; uint64 createdAt; uint256 total; }
 
+    uint256 public constant VERSION = 4;
     uint256 public constant RECLAIM_AFTER = 14 days;
     bytes32 public constant CLAIM_TYPEHASH = keccak256("Claim(uint256 potId,uint256 giftIdx,address to)");
     bytes32 public constant CANCEL_TYPEHASH = keccak256("Cancel(uint256 potId)");
 
     ERC20 public immutable usdc;
-    TestStockRouter public immutable router;
+    IStockRouter public immutable router;
     address public oracle;
     bytes32 public immutable DOMAIN_SEPARATOR;
 
@@ -32,12 +37,27 @@ contract StockjackEscrow is Owned {
     mapping(uint256 => uint256) public claimedCount;
     mapping(uint256 => bool) public cancelled;
 
+    /* ---- owner safety switches (v4). They gate openPot only. ---- */
+    /// largest pot total in USDC base units (0 = no cap)
+    uint256 public maxPot;
+    /// largest single gift in USDC base units (0 = no cap)
+    uint256 public maxGift;
+    /// true = no new pots. Never blocks claim, cancel or reclaim.
+    bool public openPaused;
+    /// true = only hostAllowed addresses may open a pot
+    bool public allowlistOn;
+    mapping(address => bool) public hostAllowed;
+
     event OracleChanged(address indexed oracle);
     event PotOpened(uint256 indexed potId, bytes32 indexed room, address indexed host, uint256 total, uint256 gifts);
     event GiftFunded(uint256 indexed potId, uint256 indexed giftIdx, address token, uint256 amount);
     event GiftClaimed(uint256 indexed potId, uint256 indexed giftIdx, address indexed to, address token, uint256 amount);
     event GiftReclaimed(uint256 indexed potId, uint256 indexed giftIdx, address indexed host, address token, uint256 amount);
     event PotCancelled(uint256 indexed potId, address indexed host);
+    event CapsChanged(uint256 maxPot, uint256 maxGift);
+    event OpenPausedChanged(bool paused);
+    event AllowlistChanged(bool on);
+    event HostAllowedChanged(address indexed host, bool allowed);
 
     error BadPot();
     error BadGift();
@@ -50,31 +70,53 @@ contract StockjackEscrow is Owned {
     error TransferFailed();
     error HasClaims();
     error Cancelled();
+    error OpenPaused();
+    error HostNotAllowed();
+    error PotTooBig(uint256 total, uint256 maxPot);
+    error GiftTooBig(uint256 giftIdx, uint256 amount, uint256 maxGift);
 
-    constructor(address o, ERC20 u, TestStockRouter r, address oracle_) Owned(o) {
+    constructor(address o, ERC20 u, IStockRouter r, address oracle_) Owned(o) {
         usdc = u; router = r; oracle = oracle_;
         emit OracleChanged(oracle_);
         DOMAIN_SEPARATOR = keccak256(abi.encode(
             keccak256("EIP712Domain(string name,string version,uint256 chainId,address verifyingContract)"),
             keccak256("Stockjack"), keccak256("1"), block.chainid, address(this)));
-        _safeApprove(address(u), address(r), type(uint256).max);
     }
 
     function setOracle(address o) external onlyOwner { oracle = o; emit OracleChanged(o); }
+    function setMaxPot(uint256 v) external onlyOwner { maxPot = v; emit CapsChanged(v, maxGift); }
+    function setMaxGift(uint256 v) external onlyOwner { maxGift = v; emit CapsChanged(maxPot, v); }
+    function setOpenPaused(bool v) external onlyOwner { openPaused = v; emit OpenPausedChanged(v); }
+    function setAllowlistOn(bool v) external onlyOwner { allowlistOn = v; emit AllowlistChanged(v); }
+    function setHostAllowed(address host, bool v) external onlyOwner { hostAllowed[host] = v; emit HostAllowedChanged(host, v); }
+    function setHostsAllowed(address[] calldata hosts, bool v) external onlyOwner {
+        for (uint256 i; i < hosts.length; ++i) { hostAllowed[hosts[i]] = v; emit HostAllowedChanged(hosts[i], v); }
+    }
 
     /// Host (msg.sender) pulls sum(amounts) USDC. Gift i is amounts[i] USDC swapped into stocks[i]
     /// and must yield at least minOut[i] stock units (measured by balance change), else the whole
     /// call reverts. Pass minOut = router quote minus slippage.
+    /// The pot must be opened by the host directly (or in the host's own wallet batch): do not
+    /// let a third party pick minOut for you.
     function openPot(bytes32 room, address[] calldata stocks, uint256[] calldata amounts, uint256[] calldata minOut)
         external returns (uint256 potId)
     {
         uint256 n = stocks.length;
         if (n == 0 || amounts.length != n || minOut.length != n) revert Empty();
+        if (openPaused) revert OpenPaused();
+        if (allowlistOn && !hostAllowed[msg.sender]) revert HostNotAllowed();
         uint256 total;
-        for (uint256 i; i < n; ++i) { if (amounts[i] == 0) revert Empty(); total += amounts[i]; }
+        uint256 mg = maxGift;
+        for (uint256 i; i < n; ++i) {
+            if (amounts[i] == 0) revert Empty();
+            if (mg != 0 && amounts[i] > mg) revert GiftTooBig(i, amounts[i], mg);
+            total += amounts[i];
+        }
+        if (maxPot != 0 && total > maxPot) revert PotTooBig(total, maxPot);
         potId = ++potCount;
         _pots[potId] = Pot(msg.sender, oracle, room, uint64(block.timestamp), total);
         _safeTransferFrom(address(usdc), msg.sender, address(this), total);
+        _safeApprove(address(usdc), address(router), total); // exact: the swaps below use all of it
         emit PotOpened(potId, room, msg.sender, total, n);
         for (uint256 i; i < n; ++i) {
             uint256 before = ERC20(stocks[i]).balanceOf(address(this));
