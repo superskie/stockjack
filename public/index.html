@@ -138,7 +138,7 @@ section{padding:48px 0}
 @keyframes hopk{40%{transform:translateY(-9px) rotate(5deg)}}
 .cast .hint{grid-column:1/-1;font-size:12.5px;color:var(--muted);font-weight:900}
 /* gift prop */
-.giftw{position:relative;width:230px;height:230px;display:grid;place-items:end center;transform:scale(1.15);margin:14px 0}
+.giftw{position:relative;width:230px;height:230px;display:grid;place-items:end center;transform:scale(1.15);margin:66px 0 18px}
 .giftw .rays{position:absolute;inset:0;border-radius:50%;background:repeating-conic-gradient(rgba(246,207,106,.3) 0 10deg,transparent 10deg 24deg);-webkit-mask:radial-gradient(closest-side,#000 30%,transparent 100%);mask:radial-gradient(closest-side,#000 30%,transparent 100%);animation:spin 40s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .gift{position:relative;width:150px;height:158px;margin-bottom:18px}
@@ -154,7 +154,7 @@ section{padding:48px 0}
 @keyframes gshake{0%,6%,40%,100%{transform:none}10%,22%,34%{transform:rotate(-6deg) translateX(-3px)}16%,28%{transform:rotate(6deg) translateX(3px)}}
 @keyframes lid{0%,40%{transform:none}52%,92%{transform:translate(-26px,-70px) rotate(-38deg)}100%{transform:none}}
 @keyframes rise{0%,42%{transform:translateY(20px) scale(.6);opacity:0}45%{opacity:1}56%{transform:translateY(-78px) rotate(-14deg) scale(1.1)}62%,90%{transform:translateY(-64px) rotate(-8deg);opacity:1}100%{transform:translateY(20px) scale(.6);opacity:0}}
-.mys{right:0;top:28px;transform:rotate(8deg)}
+.mys{right:-14px;bottom:20px;transform:rotate(-7deg)}
 .rules{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:14px}
 .stamp{right:calc(50% - min(40vw,160px));top:38%;width:118px;height:118px;display:grid;place-items:center;transform:rotate(12deg);filter:drop-shadow(0 8px 8px rgba(20,4,30,.5))}
 .stamp i{position:absolute;inset:0;clip-path:var(--star);background:var(--fzl),var(--fzd),#b5252f}
@@ -234,7 +234,9 @@ footer small{display:block;font-size:12.5px;opacity:.8;margin-top:4px}
  .hgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:50px;align-items:center;margin-top:20px}
  .show{margin:30px 26px 56px 0}
  .lead{font-size:21px}
- .stop+.stop{padding-top:84px}.stop+.stop::before{height:60px;top:6px}
+ .stop+.stop{padding-top:34px}.stop+.stop::before{height:26px;top:0}
+ .stop{padding-bottom:18px}
+ .giftw{margin:56px 0 10px}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -281,7 +283,7 @@ footer small{display:block;font-size:12.5px;opacity:.8;margin-top:4px}
    <article class="stop rv">
     <div class="vis"><div class="phone tl"><img src="/media/n-fund.webp" width="390" height="700" alt="Host phone: Fund the pot, 60 dollars, 6 wrapped gifts" loading="lazy" decoding="async"></div>
      <div class="prop coin xl" style="--c:#2775ca;left:calc(50% - min(44vw,176px));top:12%;transform:rotate(-12deg)"><b>USDC</b></div>
-     <span class="prop esc cotton" style="right:calc(50% - min(45vw,180px));bottom:14%;transform:rotate(6deg)">ESCROW HOLDS IT</span></div>
+     <span class="prop esc cotton" style="right:calc(50% - min(45vw,180px));bottom:-3%;transform:rotate(6deg)">ESCROW HOLDS IT</span></div>
     <div class="txt"><span class="clock">7:02 PM</span><h3>The host <em>stuffs the pot</em></h3><p>USDC from the host's own wallet, straight into an escrow contract. At the start, each gift becomes a stock token.</p></div>
    </article>
 
