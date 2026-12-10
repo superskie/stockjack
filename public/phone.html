@@ -224,8 +224,21 @@ button[disabled]{pointer-events:none}
 .lkc{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:12px 4px 4px}
 .sw{aspect-ratio:1;min-height:40px;border-radius:50%;border:3px solid var(--ink);background:var(--c);cursor:pointer;display:grid;place-items:center;padding:0;box-shadow:inset 0 -4px 0 rgba(43,18,71,.18);touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .sw.on{outline:3px dashed var(--ink);outline-offset:2px}
-.sw:disabled{opacity:.28;cursor:not-allowed;border-style:dashed}
-.lkn{text-align:center;font-size:12.5px;color:var(--muted);margin-top:8px}
+.sw:disabled{cursor:not-allowed}
+.sw.tk{border-style:dashed;box-shadow:none;overflow:hidden}
+.sw.tk .bean{filter:none;margin-top:4px}
+.lkb{display:flex;gap:8px;justify-content:center;margin-top:12px}
+.lkb .chip{min-height:44px;font-size:16px}
+.lkn{text-align:center;font-size:13.5px;color:var(--muted);margin-top:8px}
+.lkmini{display:flex;align-items:center;gap:12px;padding:10px 12px}
+.lkmini .lkme{flex:none;filter:url(#fuzz)}
+.lkmini .lkt{flex:1;min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.lkmini .lkt b{font-family:var(--ff);font-weight:700;font-size:19px}
+.lkmini .lkt small{font-size:13.5px;color:var(--muted)}
+.lkmini .chip{min-height:44px;font-size:16px}
+@keyframes lkpop{0%{transform:scale(1,1)}25%{transform:scale(1.18,.82)}55%{transform:scale(.9,1.14) translateY(-8px)}80%{transform:scale(1.04,.97)}100%{transform:scale(1,1)}}
+.bean.pop{animation:lkpop .45s ease-out;transform-origin:50% 100%}
+@media (prefers-reduced-motion:reduce){.bean.pop{animation:none}}
 .plist h3{font-family:var(--ff);font-weight:700;font-size:20px;text-align:center;margin:2px 0 6px}
 .plist .pr{display:flex;align-items:center;gap:10px;min-height:54px;padding:3px 2px;border-bottom:2px dashed #d3b98f}
 .plist .pr:last-of-type{border-bottom:0}
@@ -502,8 +515,8 @@ const brand=()=>`<div class="brand" aria-label="Stockjack">${'STOCKJACK'.split('
 /* ================= screens ================= */
 function scrJoin(){
  const name=LS.get('sj_name')||'';const inv=cleanCode(CODE||'').length===4;
- return brand()+(inv?`<h1 style="text-align:center;margin-top:10px">You're <em>invited!</em></h1><div class="sub" style="text-align:center">Room <b>${esc(cleanCode(CODE))}</b>. Just pick a name.</div>`
-  :`<h1 style="text-align:center;margin-top:10px">Join the <em>gift swap!</em></h1><div class="sub" style="text-align:center">Type the code from the TV and pick a name.</div>`)+`
+ return brand()+(inv?`<h1 id="joinh" style="text-align:center;margin-top:10px">You're <em>invited!</em></h1><div id="joins" class="sub" style="text-align:center">Room <b>${esc(cleanCode(CODE))}</b>. Just pick a name.</div>`
+  :`<h1 id="joinh" style="text-align:center;margin-top:10px">Join the <em>gift swap!</em></h1><div id="joins" class="sub" style="text-align:center">Type the code from the TV and pick a name.</div>`)+`
  <form class="card stk" id="joinf" autocomplete="off" novalidate>
   <div id="codewrap"${inv?' hidden':''}><label class="lbl" for="codein">ROOM CODE</label>
   <div class="codebox" id="codebox">${[0,1,2,3].map(i=>`<div class="cb" data-i="${i}"></div>`).join('')}<input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="next" aria-label="Room code" value="${esc(CODE)}"></div></div>
@@ -516,11 +529,24 @@ function scrJoin(){
  <div class="foot">Players pay nothing. The host funds the gifts.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
 
 /* lobby: pick a character and a bean color (colors are unique per room) */
-function lookCard(s,me){const hi=((me.hat|0)%8);const taken=new Set(s.players.filter(p=>p.id!==me.id).map(p=>p.color));
+const COLN=['Sky','Pink','Honey','Lime','Lilac','Peach','Mint','Coral','Periwinkle','Butter','Orchid','Sage'];
+let lookOpen=false;
+function lookCard(s,me,host){const hi=((me.hat|0)%8);const owner={};s.players.forEach(p=>{if(p.id!==me.id)owner[p.color]=p});
+ if(host&&!lookOpen)return `<div class="look stk lkmini"><div class="lkme">${bean(me,46)}</div><div class="lkt"><b>You are ${LOOKN[hi]}</b><small>${COLN[BEANC.indexOf(me.color)]||''} bean</small></div><button class="chip" data-act="lookopen">Change</button></div>`;
  return `<div class="look stk"><h3>Pick your <em>character</em></h3>
  <div class="lkg">${HATS.map((_,i)=>`<button class="lk${i===hi?' on':''}" data-act="hat" data-v="${i}" aria-pressed="${i===hi}" aria-label="${LOOKN[i]}">${bean({color:me.color,hat:i},50)}<span>${LOOKN[i]}</span></button>`).join('')}</div>
- <div class="lkc" role="group" aria-label="Bean color">${BEANC.map(c=>{const t=taken.has(c),on=c===me.color;return `<button class="sw${on?' on':''}" data-act="color" data-v="${c}" style="--c:${c}"${t?' disabled aria-label="Taken"':` aria-label="Color ${c}"`} aria-pressed="${on}">${on?CHECK:''}</button>`}).join('')}</div>
- <div class="lkn">Faded colors are taken. Your bean looks the same on the TV.</div></div>`}
+ <div class="lkc" role="group" aria-label="Bean color">${BEANC.map((c,i)=>{const o=owner[c],on=c===me.color;return `<button class="sw${on?' on':''}${o?' tk':''}" data-act="color" data-v="${c}" style="--c:${c}"${o?` disabled aria-label="${COLN[i]}, taken by ${esc(o.id===pid?'you':o.name)}"`:` aria-label="${COLN[i]}"`} aria-pressed="${on}">${on?CHECK:o?bean(o,22):''}</button>`}).join('')}</div>
+ <div class="lkb"><button class="chip honey" data-act="lookrand">${DICE_SVG}Surprise me</button>${host?`<button class="chip" data-act="lookopen">Done</button>`:''}</div>
+ <div class="lkn">This is your bean on the TV.</div></div>`}
+const DICE_SVG=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="4" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8"/><circle cx="8.5" cy="8.5" r="1.6" fill="#3a1a45"/><circle cx="15.5" cy="15.5" r="1.6" fill="#3a1a45"/><circle cx="12" cy="12" r="1.6" fill="#3a1a45"/><circle cx="15.5" cy="8.5" r="1.6" fill="#3a1a45"/><circle cx="8.5" cy="15.5" r="1.6" fill="#3a1a45"/></svg>`;
+/* picks are applied locally at once and sent coalesced (one message per burst of taps) */
+let lookQ=null,lookT=0;
+function pickLook(m){const me=P(pid);if(!me||!S||S.phase!=='lobby')return;
+ if(m.hat!=null)LS.set('sj_hat',String(m.hat));if(m.color)LS.set('sj_color',m.color);
+ Object.assign(me,m);try{SFX.play('tick')}catch(x){}buzz&&buzz(12);
+ if(!PREVIEW){lookQ={...(lookQ||{}),...m};clearTimeout(lookT);lookT=setTimeout(()=>{if(lookQ){send({t:'look',...lookQ});lookQ=null}},140)}
+ lastHtml='';render();
+ document.querySelectorAll('.center-bean>.bean,.lkme>.bean').forEach(e=>{e.classList.remove('pop');void e.getBoundingClientRect();e.classList.add('pop')})}
 
 function scrLobby(s,me){
  const ps=s.players;const hp=PH()&&P(s.hostPid);
@@ -620,7 +646,7 @@ function scrHostLobby(s,me){
   <div class="ib"><button class="btn" data-act="share">${SHARE_SVG}<span><b>SHARE INVITE</b></span></button><button class="chip" data-act="copy">Copy link</button></div></div>
  <div class="plist stk"><h3>${plural(N,'player')} in the room</h3>${rows}
   <div class="botrow"><button class="chip honey" data-act="addBot"${N>=12?' disabled':''}>${BOT_SVG}Add a bot</button><button class="chip honey" data-act="fill" data-n="${fillTo}"${N>=12?' disabled':''}>${BOT_SVG}Fill with bots</button></div></div>
- ${lookCard(s,me)}
+ ${lookCard(s,me,true)}
  ${hasBudget(s)?budgetCard(s):''}
  <div class="pot"><b>${GIFT_SVG(26)}${hasBudget(s)?`${plural(G,'gift')}, ${shortMoney(potOf(s))} pot`:`${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot`}</b><br>Testnet demo. You fund it, players pay nothing.</div>
  <div class="sbar"><button class="btn" data-act="start"${N<3||be||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':be?'Check the gifts':`${plural(N,'player')}, ${plural(G,'gift')}, ${shortMoney(potOf(s))}`}</small></span></button>
@@ -787,7 +813,15 @@ function view(){
  VK='wait';return scrWait(S,me);
 }
 /* only jump to the top when the screen itself changes, not on every table update */
-function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){const ae=document.activeElement,fa=ae&&ae.tagName==='INPUT'&&ae.id&&app.contains(ae)?ae.id:null,sel=fa?[ae.selectionStart,ae.selectionEnd]:null;app.innerHTML=h;lastHtml=h;if(fa){const i=document.getElementById(fa);if(i){i.focus();try{i.setSelectionRange(sel[0]??i.value.length,sel[1]??i.value.length)}catch(x){}}}if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
+/* a re-render between pointerdown and click would swallow the tap: hold it until the finger is up */
+let ptrDown=false,heldRender=false;
+app.addEventListener('pointerdown',()=>{ptrDown=true},true);
+const ptrUp=()=>{if(!ptrDown)return;ptrDown=false;if(heldRender)setTimeout(()=>{if(heldRender&&!ptrDown){heldRender=false;render()}},60)};
+addEventListener('pointerup',ptrUp,true);addEventListener('pointercancel',ptrUp,true);
+function render(){if(ptrDown){heldRender=true;return}heldRender=false;const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){const ae=document.activeElement,fa=ae&&ae.tagName==='INPUT'&&ae.id&&app.contains(ae)?ae.id:null,sel=fa?[ae.selectionStart,ae.selectionEnd]:null;
+ const fb=ae&&ae.tagName==='BUTTON'&&ae.dataset&&ae.dataset.act&&app.contains(ae)?`[data-act="${ae.dataset.act}"]${ae.dataset.v!=null?`[data-v="${ae.dataset.v}"]`:''}`:null;
+ app.innerHTML=h;lastHtml=h;if(fa){const i=document.getElementById(fa);if(i){i.focus();try{i.setSelectionRange(sel[0]??i.value.length,sel[1]??i.value.length)}catch(x){}}}
+ else if(fb){const b=app.querySelector(fb);if(b)try{b.focus({preventScroll:true})}catch(x){}}if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
 function tickTimer(){const t=$('#timer');if(!t||!S)return;const ms=Math.max(0,deadline-Date.now());const sec=Math.ceil(ms/1000);
  const n=Math.ceil(ms/(S.turnMs||30000)*20);if(t.dataset.n!=n){$('#tring').innerHTML=ringS(n,20);t.dataset.n=n}
  $('#tnum').textContent=sec;t.classList.toggle('low',sec<=5)}
@@ -798,6 +832,7 @@ function floatEmote(ev){const e=EMOTES.find(x=>x[0]===ev.e);if(!e)return;const p
 
 function onState(s){
  const prev=S;S=s;deadline=Date.now()+(s.msLeft||0);window.__S=s;
+ if(lookQ){const mine=s.players.find(p=>p.id===pid);if(mine)Object.assign(mine,lookQ)} /* a pick that is not sent yet */
  const maxId=Math.max(0,...s.events.map(e=>e.id));
  /* 'again' starts a fresh room with fresh event ids: take a new baseline */
  if(prev&&(maxId<lastEv||(s.phase==='lobby'&&prev.phase!=='lobby'))){lastEv=-1;shownEv.clear();evQ.length=0}
@@ -856,10 +891,12 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
   else if(act==='stocks'){if(b.dataset.m==='all'){if(Array.isArray(h.stocks))m={stocks:'all'}}else if(!Array.isArray(h.stocks))m={stocks:CATALOG.map(c=>c[0])}}
   else if(act==='stock'){const cur=Array.isArray(h.stocks)?h.stocks.slice():CATALOG.map(c=>c[0]);const t=b.dataset.t;const nx=cur.includes(t)?cur.filter(x=>x!==t):cur.concat(t);if(!nx.length){toast('Pick at least 1 stock');return}m={stocks:nx}}
   if(m)send({t:'host',...m})}
- else if(act==='hat'||act==='color'){if(!S||S.phase!=='lobby')return;const me=P(pid);if(!me)return;
-  const m=act==='hat'?{hat:+b.dataset.v}:{color:b.dataset.v};if(act==='hat'?me.hat===m.hat:me.color===m.color)return;
-  LS.set(act==='hat'?'sj_hat':'sj_color',String(b.dataset.v));if(PREVIEW){Object.assign(me,m);lastHtml='';render();return}
-  if(send({t:'look',...m})){Object.assign(me,m);lastHtml='';render()}}
+ else if(act==='hat'||act==='color'){const me=P(pid);if(!me)return;const m=act==='hat'?{hat:+b.dataset.v}:{color:b.dataset.v};
+  if(act==='hat'?me.hat===m.hat:me.color===m.color)return;pickLook(m)}
+ else if(act==='lookrand'){const me=P(pid);if(!me||!S)return;const used=new Set(S.players.filter(p=>p.id!==pid).map(p=>p.color));
+  const hs=[0,1,2,3,4,5,6,7].filter(i=>i!==((me.hat|0)%8)),cs=BEANC.filter(c=>!used.has(c)&&c!==me.color);
+  pickLook({hat:hs[Math.floor(Math.random()*hs.length)],...(cs.length?{color:cs[Math.floor(Math.random()*cs.length)]}:{})})}
+ else if(act==='lookopen'){lookOpen=!lookOpen;lastHtml='';render()}
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
  else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}
@@ -997,9 +1034,19 @@ function showJoin(err){
  ci.addEventListener('input',()=>{paint();errEl.textContent='';if(ci.value.length===4&&!ni.value)ni.focus()});
  ci.addEventListener('focus',paint);ci.addEventListener('blur',paint);
  ci.addEventListener('keyup',paint);
- paint();if(err){errEl.textContent=err;$('#codewrap').hidden=false;const o=$('#othercode');if(o)o.remove();}
- const oc=$('#othercode');if(oc)oc.addEventListener('click',()=>{$('#codewrap').hidden=false;oc.remove();ci.value='';paint();ci.focus()});
- if($('#codewrap').hidden&&!err)setTimeout(()=>{try{ni.focus({preventScroll:true})}catch(x){}},250);
+ /* the invite link went bad (or the guest has another code): back to the full join form */
+ const reveal=()=>{const w=$('#codewrap');if(!w.hidden)return;w.hidden=false;const o=$('#othercode');if(o)o.remove();
+  $('#joinh').innerHTML='Join the <em>gift swap!</em>';$('#joins').textContent='Type the code from the TV and pick a name.'};
+ paint();if(err){errEl.textContent=err;reveal()}
+ const oc=$('#othercode');if(oc)oc.addEventListener('click',()=>{reveal();ci.value='';paint();ci.focus()});
+ if($('#codewrap').hidden&&!err){setTimeout(()=>{try{ni.focus({preventScroll:true})}catch(x){}},250);
+  /* check the invite right away, not after the guest typed a name */
+  const ic=cleanCode(ci.value);if(!PREVIEW)fetch('/api/room/'+ic,{cache:'no-store'}).then(r=>r.json().then(j=>[r,j]).catch(()=>[r,{}])).then(([r,j])=>{
+   if(!r.ok||!j.ok){errEl.textContent=`No room called ${ic}. Check the code on the TV.`;reveal();ci.value='';paint()}
+   else if(j.phase!=='lobby'&&!LS.get('sj_pid_'+ic)){errEl.textContent='This game already started. Ask the host for the next round.';reveal()}
+   else if(j.players>=12&&!LS.get('sj_pid_'+ic)){errEl.textContent='This room is full. 12 players max.';reveal()}
+   else if(j.host&&$('#codewrap').hidden){$('#joinh').innerHTML=`${esc(j.host)} <em>invited you!</em>`;$('#joins').innerHTML=`Room <b>${esc(ic)}</b>. Just pick a name.`}
+  }).catch(()=>{})}
  $('#joinf').addEventListener('submit',async ev=>{ev.preventDefault();errEl.textContent='';
   const code=cleanCode(ci.value),name=ni.value.trim(),us=false;
   if(code.length!==4){errEl.textContent='The room code has 4 letters. Check the TV.';ci.focus();return}
@@ -1007,7 +1054,7 @@ function showJoin(err){
   if(PREVIEW){errEl.textContent='Preview mode. Joining is off here.';return}
   const btn=$('#joinbtn');btn.disabled=true;btn.querySelector('b').textContent='JOINING...';
   try{const r=await fetch('/api/room/'+code,{cache:'no-store'});const j=await r.json().catch(()=>({}));
-   if(!r.ok||!j.ok){errEl.textContent=`No room called ${code}. Check the code on the TV.`;$('#codewrap').hidden=false;const o=$('#othercode');if(o)o.remove();}
+   if(!r.ok||!j.ok){errEl.textContent=`No room called ${code}. Check the code on the TV.`;reveal()}
    else if(j.phase!=='lobby'&&!LS.get('sj_pid_'+code)){errEl.textContent='This game already started. Ask the host for the next round.';}
    else if(j.players>=12&&!LS.get('sj_pid_'+code)){errEl.textContent='This room is full. 12 players max.';}
    else{LS.set('sj_name',name);LS.set('sj_us',us?'1':'0');CODE=code;pid=LS.get('sj_pid_'+code);joinInfo={name,us};

@@ -230,7 +230,7 @@ const server = http.createServer((req, res) => {
   if (u.pathname.startsWith('/api/room/')) {
     const code = u.pathname.split('/')[3]?.toUpperCase();
     const e = getEntry(code);
-    return e ? json(res, 200, { ok: true, code, phase: e.room.phase, players: e.room.players.length }) : json(res, 404, { ok: false, err: 'No room with that code' });
+    return e ? json(res, 200, { ok: true, code, phase: e.room.phase, players: e.room.players.length, host: e.room.hostPid ? e.room.host.name : null }) : json(res, 404, { ok: false, err: 'No room with that code' });
   }
   if (u.pathname === '/api/claim') return apiClaim(req, res);
   if (u.pathname === '/api/health') return json(res, 200, { ok: true, rooms: rooms.size });
@@ -346,7 +346,8 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'again') { entry.room = freshRound(room); }
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
-      else if (m.t === 'look') r = G.setLook(room, pid, { hat: m.hat == null ? null : +m.hat, color: m.color == null ? null : String(m.color) });
+      else if (m.t === 'look' && now - (ws.lookAt || 0) < 100) return; // phones coalesce picks, anything faster is spam
+      else if (m.t === 'look' && (ws.lookAt = now)) r = G.setLook(room, pid, { hat: m.hat == null ? null : +m.hat, color: m.color == null ? null : String(m.color) });
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
       else if (m.t === 'leave' && pid === room.hostPid && room.phase === 'lobby') {
         // host closes the room from the lobby: tell everyone, drop it

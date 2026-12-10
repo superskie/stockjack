@@ -276,7 +276,7 @@ function onState(s) {
     const b = beans.get(p.id);
     if (!b) makeBean(p);
     else if (!b.dying && (((b.p.hat | 0) % 8) !== ((p.hat | 0) % 8) || b.p.color !== p.color)) { // new outfit: rebuild in place with a pop
-      const keep = {pos: b.pos, tgt: b.tgt, s: b.s, sT: b.sT, ry: b.ry, ryT: b.ryT}; disposeBean(b); Object.assign(makeBean(p), keep);
+      const keep = {pos: b.pos, tgt: b.tgt, s: b.s, sT: b.sT, ry: b.ry, ryT: b.ryT}; disposeBean(b); Object.assign(makeBean(p), keep, {sayUntil: T + 1.6, sayKey: 'New look!', jumpT: T + .9});
     } else b.p = p;
   });
   beans.forEach(b => { if (!ids.has(b.id) && !b.dying) b.dying = T; });
