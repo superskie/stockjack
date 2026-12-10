@@ -59,7 +59,8 @@ for (let s = 1; s <= 2000; s++) {
   if (evTypes.includes('final')) { finals++; if (!evTypes.includes('swap') && !evTypes.includes('keep')) fail('final swap without an outcome, seed ' + s); }
   if (evTypes.includes('swap')) swaps++;
   const aw = G.view(r).awards;
-  if (!aw || !aw.best || aw.best.value !== Math.max(...r.gifts.filter(g => g.owner).map(g => g.value))) fail('best gift award, seed ' + s);
+  const plainHeld = r.gifts.filter(g => g.owner && !g.golden);
+  if (!aw || !aw.best || aw.best.value !== Math.max(...(plainHeld.length ? plainHeld : r.gifts.filter(g => g.owner)).map(g => g.value))) fail('best gift award (golden excluded), seed ' + s);
   if (kind === 0 && (!aw.golden || aw.golden.pid !== golds[0].owner) && golds[0].open) fail('golden award, seed ' + s);
   const held = r.gifts.filter(g => g.owner);
   if (held.length !== n || new Set(held.map(g => g.owner)).size !== n) fail('end state wrong, seed ' + s);

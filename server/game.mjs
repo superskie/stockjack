@@ -309,7 +309,8 @@ export function awards(room) {
   const held = room.gifts.filter(g => g.open && g.owner);
   if (!held.length) return null;
   const ret = g => (STOCKS[g.ticker] || {}).ret || 0;
-  const best = held.slice().sort((a, b) => valueOf(room, b) - valueOf(room, a) || ret(b) - ret(a))[0];
+  const plain = held.filter(g => !g.golden); // the golden gift gets its own award
+  const best = (plain.length ? plain : held).slice().sort((a, b) => valueOf(room, b) - valueOf(room, a) || ret(b) - ret(a))[0];
   const stolen = held.slice().sort((a, b) => b.steals - a.steals || valueOf(room, b) - valueOf(room, a))[0];
   const by = {}; for (const l of room.log || []) by[l.pid] = (by[l.pid] || 0) + 1;
   const thief = Object.entries(by).sort((a, b) => b[1] - a[1])[0];
