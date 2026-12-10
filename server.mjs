@@ -7,26 +7,57 @@ import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as G from './server/game.mjs';
 import { initChain } from './server/chain.mjs';
+import { createStore } from './server/store.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
 const PORT = +process.env.PORT || 8820;
 const rooms = new Map(); // code -> { room, socks:Set }
+const IDLE_MS = +process.env.ROOM_IDLE_MS || 30 * 60e3; // drop idle rooms from memory (they stay on disk)
+const KEEP_MS = 15 * 864e5; // keep played rooms on disk 15 days so players can still claim
+const store = createStore(process.env.DATA_DIR || path.join(path.dirname(ROOT), 'data'), { keepMs: KEEP_MS });
 const CHAIN = await initChain({ dir: path.dirname(ROOT) }).catch(e => { console.log('chain: off (' + e.message + ')'); return null; });
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.mp3': 'audio/mpeg', '.webp': 'image/webp', '.ico': 'image/x-icon' };
 
 const LETTERS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-function newCode() { let c; do { c = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(c)); return c; }
+function newCode() { let c; do { c = Array.from({ length: 4 }, () => LETTERS[crypto.randomInt(LETTERS.length)]).join(''); } while (rooms.has(c) || store.exists(c)); return c; }
 const uid = () => crypto.randomBytes(9).toString('base64url');
 
 // G.view plus claim receipts (kept outside the pure game core)
 function viewOf(room) {
   const v = G.view(room);
-  if (room.claims) for (const p of v.players) { const c = room.claims[p.id]; if (c) p.claim = c; }
+  if (room.claims) for (const p of v.players) { const c = room.claims[p.id]; if (c) { const { status, to, tx, url, symbol, amount, note } = c; p.claim = { status, to, tx, url, symbol, amount, note }; } }
   return v;
 }
 function broadcast(entry) {
+  store.save(entry.room); // debounced, every state change
   const v = JSON.stringify({ t: 'state', s: viewOf(entry.room) });
   for (const ws of entry.socks) if (ws.readyState === 1) ws.send(v);
+}
+const newEntry = room => { const e = { room, socks: new Set(), tvs: 0 }; rooms.set(room.code, e); return e; };
+// chain callbacks for a room: ignore updates for a room object that was replaced ('again')
+const onChain = (entry, room) => urgent => { if (entry.room !== room) return; broadcast(entry); if (urgent) store.flush(room); };
+const chainBusy = room => room.host?.chain?.status === 'funding' || Object.values(room.claims || {}).some(c => c.status === 'pending');
+
+// Room from memory, or lazily restored from disk (ended rooms stay claimable for 15 days).
+function getEntry(code) {
+  code = String(code || '').toUpperCase();
+  let e = rooms.get(code);
+  if (e) return e;
+  const room = store.load(code);
+  if (!room || room.code !== code) return null;
+  for (const p of room.players) if (!p.bot) p.connected = false;
+  if (room.phase === 'play') room.deadline = Date.now() + G.TURN_MS; // fresh turn for whoever was choosing
+  e = newEntry(room);
+  console.log(`restored room ${code} (${room.phase}${room.host?.chain?.potId != null ? ', pot ' + room.host.chain.potId : ''})`);
+  recoverChain(e);
+  return e;
+}
+// Finish chain work that was in flight when the server stopped: funding, pending claims.
+function recoverChain(entry) {
+  const room = entry.room;
+  if (!CHAIN || typeof room.host?.chain !== 'object') return;
+  try { if (CHAIN.recoverFunding(room, onChain(entry, room))) console.log('chain: recovering funding for ' + room.code); } catch (e) { console.log('chain: recover error', e.message); }
+  for (const [pid, c] of Object.entries(room.claims || {})) if (c.status === 'pending') reconcileClaim(entry, room, pid);
 }
 
 function json(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
@@ -36,7 +67,7 @@ const server = http.createServer((req, res) => {
   // API
   if (u.pathname.startsWith('/api/room/')) {
     const code = u.pathname.split('/')[3]?.toUpperCase();
-    const e = rooms.get(code);
+    const e = getEntry(code);
     return e ? json(res, 200, { ok: true, code, phase: e.room.phase, players: e.room.players.length }) : json(res, 404, { ok: false, err: 'No room with that code' });
   }
   if (u.pathname === '/api/claim') return apiClaim(req, res);
@@ -63,16 +94,16 @@ wss.on('connection', (ws, req) => {
 
   if (role === 'tv') {
     const want = (q.get('code') || '').toUpperCase();
-    entry = rooms.get(want);
-    if (!entry) { const code = newCode(); entry = { room: G.createRoom(code), socks: new Set(), tvs: 0 }; rooms.set(code, entry); }
+    entry = want && getEntry(want);
+    if (!entry) entry = newEntry(G.createRoom(newCode()));
     entry.tvs++; ws.isTv = true;
     entry.socks.add(ws);
     send({ t: 'hello', role: 'tv', code: entry.room.code });
     broadcast(entry);
   } else if (role === 'phone') {
     let code = (q.get('code') || '').toUpperCase();
-    entry = rooms.get(code);
-    if (!entry && q.get('create') === '1') { code = newCode(); entry = { room: G.createRoom(code), socks: new Set(), tvs: 0 }; rooms.set(code, entry); entry.creating = true; }
+    entry = code && getEntry(code);
+    if (!entry && q.get('create') === '1') { code = newCode(); entry = newEntry(G.createRoom(code)); entry.creating = true; }
     if (!entry) { send({ t: 'error', err: 'No room with that code', fatal: true }); return ws.close(); }
     pid = q.get('pid');
     let p = pid && entry.room.players.find(x => x.id === pid);
@@ -98,7 +129,7 @@ wss.on('connection', (ws, req) => {
       if (m.t === 'addBot') r = G.addBot(room, now);
       else if (m.t === 'fillBots') { while (room.players.length < (m.n || 8) && !r.err) r = G.addBot(room, now); }
       else if (m.t === 'kick') G.removePlayer(room, m.pid);
-      else if (m.t === 'start') { r = G.start(room, now); if (r.ok && CHAIN && CHAIN.isReady()) { try { CHAIN.fundRoom(room, () => broadcast(entry)); } catch (e) { console.log('chain: fund error', e.message); } } }
+      else if (m.t === 'start') { r = G.start(room, now); if (r.ok && CHAIN && CHAIN.isReady()) { try { CHAIN.fundRoom(room, onChain(entry, room)); } catch (e) { console.log('chain: fund error', e.message); } } }
       else if (m.t === 'host') { Object.assign(room.host, { name: String(m.name || room.host.name).slice(0, 20), perGift: Math.max(1, Math.min(100, +m.perGift || room.host.perGift)) }); }
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
@@ -131,7 +162,7 @@ async function apiClaim(req, res) {
   const now = Date.now(); const hits = (claimHits.get(ip) || []).filter(t => now - t < 60e3); hits.push(now); claimHits.set(ip, hits);
   if (hits.length > 12) return json(res, 429, { ok: false, err: 'Too many tries. Wait a minute.' });
   let body; try { body = JSON.parse(await readBody(req)); } catch { return json(res, 400, { ok: false, err: 'Bad request' }); }
-  const e = rooms.get(String(body.code || '').toUpperCase());
+  const e = getEntry(body.code);
   if (!e) return json(res, 404, { ok: false, err: 'No room with that code' });
   const room = e.room;
   if (room.phase !== 'end') return json(res, 409, { ok: false, err: 'The game is not over yet' });
@@ -142,22 +173,51 @@ async function apiClaim(req, res) {
   if (!CHAIN || !CHAIN.isFunding(room)) return json(res, 409, { ok: false, err: 'This game is not on chain. Use the demo claim.', demo: true });
   if (!CHAIN.isAddress(body.address)) return json(res, 400, { ok: false, err: 'That does not look like a wallet address' });
   room.claims ||= {};
+  const key = room.code + ':' + p.id;
+  // a pending claim nobody in this process is working on (restored after a restart): check the chain first
+  if (room.claims[p.id]?.status === 'pending' && !claimsInFlight.has(key)) await reconcileClaim(e, room, p.id);
   const prev = room.claims[p.id];
-  if (prev) return json(res, 409, { ok: false, err: prev.status === 'pending' ? 'Your claim is already on its way' : 'Already claimed', claim: prev });
-  const c = room.claims[p.id] = { status: 'pending', to: body.address };
-  broadcast(e);
+  if (prev) return json(res, 409, { ok: false, err: prev.status === 'pending' ? 'Your claim is already on its way' : 'Already claimed', claim: viewOf(room).players.find(x => x.id === p.id).claim });
+  const c = room.claims[p.id] = { status: 'pending', to: body.address, giftIdx, at: Date.now() };
+  claimsInFlight.add(key);
+  broadcast(e); store.flush(room);
   try {
-    const r = await CHAIN.claim(room, giftIdx, body.address);
+    const r = await CHAIN.claim(room, giftIdx, body.address, (tx, fromBlock) => { Object.assign(c, { tx, fromBlock }); store.flush(room); });
     Object.assign(c, { status: 'done', to: r.to, tx: r.tx, url: r.url, symbol: r.symbol, amount: r.amount });
-    broadcast(e);
+    broadcast(e); store.flush(room);
     return json(res, 200, { ok: true, tx: r.tx, url: r.url, to: r.to, symbol: r.symbol, amount: r.amount });
   } catch (err) {
-    if (room.claims[p.id] === c) delete room.claims[p.id];
-    broadcast(e);
-    const msg = /already claimed|AlreadyClaimed/i.test(String(err.message)) ? 'Already claimed' : err.shortMessage ? 'The claim transaction failed. Try again.' : err.message;
     console.log('claim failed', room.code, p.id, err.shortMessage || err.message);
+    claimsInFlight.delete(key);
+    // the tx may have landed anyway (receipt timeout, crash race, earlier submit): ask the chain
+    if (c.tx || err.alreadyClaimed || /already claimed|AlreadyClaimed/i.test(String(err.message))) await reconcileClaim(e, room, p.id);
+    else if (room.claims[p.id] === c) delete room.claims[p.id];
+    broadcast(e); store.flush(room);
+    const now = room.claims[p.id];
+    if (now?.status === 'done' && now.tx && now.to?.toLowerCase() === String(body.address).toLowerCase() && c.tx === now.tx) return json(res, 200, { ok: true, tx: now.tx, url: now.url, to: now.to, symbol: now.symbol, amount: now.amount });
+    if (now) return json(res, 409, { ok: false, err: now.status === 'pending' ? 'Your claim is already on its way' : 'Already claimed', claim: viewOf(room).players.find(x => x.id === p.id).claim });
+    const msg = err.shortMessage ? 'The claim transaction failed. Try again.' : err.message;
     return json(res, 502, { ok: false, err: msg });
-  }
+  } finally { claimsInFlight.delete(key); }
+}
+
+// Bring a persisted claim record in line with the chain (done / gone / still pending).
+const claimsInFlight = new Set(); // code:pid with a claim being sent or checked in this process
+async function reconcileClaim(entry, room, pid) {
+  const key = room.code + ':' + pid;
+  const c = room.claims?.[pid];
+  if (!CHAIN || !c || claimsInFlight.has(key)) return;
+  claimsInFlight.add(key);
+  try {
+    const giftIdx = c.giftIdx ?? room.gifts.findIndex(g => g.owner === pid);
+    const r = await CHAIN.claimStatus(room, giftIdx, c);
+    if (r.status === 'done') { const { status, ...rest } = r; Object.assign(c, { status: 'done' }, rest); console.log(`claim reconciled ${room.code} ${pid}: done ${r.tx || r.note}`); }
+    else if (r.status === 'none') { if (room.claims[pid] === c) delete room.claims[pid]; console.log(`claim reconciled ${room.code} ${pid}: not on chain, cleared`); }
+    else console.log(`claim reconciled ${room.code} ${pid}: still pending`);
+  } catch (err) { console.log('claim reconcile failed', room.code, pid, err.shortMessage || err.message); }
+  finally { claimsInFlight.delete(key); }
+  if (entry.room === room) broadcast(entry);
+  store.flush(room);
 }
 
 // game clock: bots + turn timeouts; GC idle rooms
@@ -165,11 +225,26 @@ setInterval(() => {
   const now = Date.now();
   for (const [code, e] of rooms) {
     if (G.tick(e.room, now)) broadcast(e);
-    if (e.socks.size === 0 && now - (e.idleSince ||= now) > 30 * 60e3) rooms.delete(code);
+    if (e.socks.size === 0 && now - (e.idleSince ||= now) > IDLE_MS && !chainBusy(e.room)) {
+      rooms.delete(code);
+      if (e.room.phase === 'lobby') store.remove(code); else store.flush(e.room); // played rooms stay on disk
+    }
     if (e.socks.size) e.idleSince = 0;
   }
 }, 250);
 // heartbeat keeps proxies from dropping idle sockets
 setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, 20000);
+
+// boot: restore rooms that were live (in play, recent, or with chain work in flight); the rest load lazily
+{
+  const now = Date.now();
+  console.log(`store: ${store.dir}, pruned ${store.prune()} expired`);
+  for (const { code, savedAt } of store.list()) {
+    const room = now - savedAt < IDLE_MS ? true : store.load(code);
+    if (room === true || (room && (room.phase === 'play' || chainBusy(room)))) getEntry(code);
+  }
+  setInterval(() => store.prune(code => rooms.has(code)), 3600e3).unref();
+}
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { store.flush(); process.exit(0); });
 
 server.listen(PORT, () => console.log('Stockjack on http://localhost:' + PORT));
