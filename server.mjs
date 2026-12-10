@@ -131,12 +131,33 @@ function sendFundPlan(entry, ws) {
   const room = entry.room;
   if (!CHAIN || !room._plan || !fundLocked(room) || room.host.chain.status === 'planning') return;
   if (MAINNET && !room._attest?.host) return; // mainnet: the pot plan is released only after the host's eligibility tick
-  const hc = CHAIN.hostCalls(room);
-  const m = JSON.stringify({ t: 'fundPlan', ...hc, ...(MAINNET ? { ttlMs: Math.max(0, (hc.expiresAt || 0) - Date.now()) } : {}) });
-  for (const s of ws ? [ws] : hostSocks(entry)) if (s.readyState === 1 && hostSocks(entry).includes(s)) s.send(m);
+  const mode = fundMode(room), to = (ws ? [ws] : hostSocks(entry)).filter(s => s.readyState === 1 && hostSocks(entry).includes(s));
+  // tokens mode: the wallet's holdings (host sockets only), and no wallet calls until the plan was built from them
+  if (MAINNET && mode === 'tokens' && room._hold) { const h = JSON.stringify({ t: 'fundHoldings', ...room._hold }); for (const s of to) s.send(h); }
+  const hc = (room._plan.mode || 'usdc') === mode ? CHAIN.hostCalls(room)
+    : { ...CHAIN.netCalls(), mode, pending: true, gifts: room._plan.gifts.length, totalUsd: G.sumUsd(room._plan.gifts.map(g => g.value)), calls: [] };
+  const m = JSON.stringify({ t: 'fundPlan', mode, ...hc, ...(MAINNET ? { ttlMs: Math.max(0, (hc.expiresAt || 0) - Date.now()) } : {}) });
+  for (const s of to) s.send(m);
+}
+/** Funding mode of a room: 'usdc' (default) or, on mainnet only, 'tokens' (the host deposits stock it holds). */
+const fundMode = room => (MAINNET && room.host?.chain?.mode === 'tokens' ? 'tokens' : 'usdc');
+/** Check the host's wallet for the current mode (fundAddr, and again after a mode switch) -> 'ready' + watch. */
+function prepareFunding(entry, room, address) {
+  const c = room.host.chain, up = onChain(entry, room);
+  CHAIN.prepareHost(room, address, up).then(info => {
+    if (entry.room !== room) return;
+    if (MAINNET) sendFundPlan(entry); // the plan may have been re-quoted (or rebuilt from the wallet's stock)
+    toHosts(entry, { t: 'fundReady', ...info });
+    watchHostFunding(entry, room);
+  }, e => {
+    console.log('chain: prepare host failed ' + room.code + ': ' + (e.shortMessage || e.message));
+    if (entry.room !== room || room.host.chain !== c) return;
+    c.status = 'awaiting'; c.err = e.shortMessage ? (MAINNET ? 'Could not check your wallet. Try again.' : 'Could not top up your wallet. Try again.') : e.message; up(true);
+    if (MAINNET) sendFundPlan(entry); // holdings for the sheet, even when they are not enough
+  });
 }
 const toHosts = (entry, o) => { const m = JSON.stringify(o); for (const s of hostSocks(entry)) s.send(m); };
-function resetChain(room) { room.host.chain = G.createRoom('x').host.chain; room.host.funded = false; room.host.fundTx = null; delete room._plan; delete room._fund; if (room._attest) delete room._attest.host; }
+function resetChain(room) { room.host.chain = G.createRoom('x').host.chain; room.host.funded = false; room.host.fundTx = null; delete room._plan; delete room._fund; delete room._hold; if (room._attest) delete room._attest.host; }
 async function planPot(entry, room, gifts) {
   const up = onChain(entry, room);
   room.host.chain = { ...CHAIN.info(), potId: null, status: 'planning', fundedBy: null };
@@ -180,6 +201,19 @@ function fundCmd(entry, room, ws, m) {
     store.flush(room); sendFundPlan(entry);
     return { ok: true };
   }
+  if (m.t === 'fundMode') { // mainnet: 'usdc' (swap real USDC into stock) or 'tokens' (deposit stock the wallet holds)
+    if (!MAINNET) return { ok: true };
+    const mode = m.mode === 'tokens' ? 'tokens' : m.mode === 'usdc' ? 'usdc' : null;
+    if (!mode) return { err: 'Unknown funding mode' };
+    if (!['awaiting', 'ready'].includes(c.status)) return { err: c.status === 'preparing' ? 'Hang on, checking your wallet' : 'The pot is already on its way' };
+    if (mode === 'tokens' && !CHAIN.tokensOk()) return { err: 'Funding with your own stock is not on yet. Pay with USDC.' };
+    if (fundMode(room) === mode) return { ok: true };
+    c.mode = mode; delete c.err; CHAIN.stopWatch(room);
+    const again = c.hostAddr && room._attest?.host; // wallet already connected: check it for the new mode right away
+    c.status = 'awaiting'; store.flush(room); sendFundPlan(entry);
+    if (again) prepareFunding(entry, room, c.hostAddr);
+    return { ok: true };
+  }
   if (m.t === 'fundReplan') { // mainnet: the 5 minute plan went stale before the wallet sent it
     if (!MAINNET) return { ok: true };
     if (!room._attest?.host) return { err: ELIGIBLE_ERR };
@@ -205,16 +239,7 @@ function fundCmd(entry, room, ws, m) {
       Object.assign(room._attest.host, { address: m.address, addrAt: Date.now() }); store.flush(room);
     }
     const cap = capHit('prep', ws.ip); if (cap) return { err: cap };
-    CHAIN.prepareHost(room, m.address, up).then(info => {
-      if (entry.room !== room) return;
-      if (MAINNET) sendFundPlan(entry); // the plan may have been re-quoted
-      toHosts(entry, { t: 'fundReady', ...info });
-      watchHostFunding(entry, room);
-    }, e => {
-      console.log('chain: prepare host failed ' + room.code + ': ' + (e.shortMessage || e.message));
-      if (entry.room !== room || room.host.chain !== c) return;
-      c.status = 'awaiting'; c.err = e.shortMessage ? (MAINNET ? 'Could not check your wallet. Try again.' : 'Could not top up your wallet. Try again.') : e.message; up(true);
-    });
+    prepareFunding(entry, room, m.address);
     return { ok: true };
   }
   if (m.t === 'fundSent') {
@@ -364,7 +389,7 @@ wss.on('connection', (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const room = entry.room; const now = Date.now(); let r = { ok: true };
     const isHost = ws.isHost || (!ws.isTv && pid && pid === room.hostPid);
-    const HOSTCMD = ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again', 'fundAddr', 'fundSent', 'fundSponsor', 'fundCancel', 'abort', 'abortSent', 'fundEligible', 'fundReplan'];
+    const HOSTCMD = ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again', 'fundAddr', 'fundSent', 'fundSponsor', 'fundCancel', 'abort', 'abortSent', 'fundEligible', 'fundReplan', 'fundMode'];
     if (!isHost && HOSTCMD.includes(m.t)) { if (ws.isTv || m.t !== 'start') send({ t: 'error', err: ws.isTv ? 'This screen is watching only. The host runs the game.' : 'Only the host can do that' }); return; }
     if (isHost && fundLocked(room) && ['addBot', 'fillBots', 'start', 'host', 'again', 'fund'].includes(m.t)) { send({ t: 'error', err: 'Finish or cancel the pot funding first' }); return; }
     if (isHost && HOSTCMD.includes(m.t)) {

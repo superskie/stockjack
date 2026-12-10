@@ -3,6 +3,9 @@
 //    sends the host's wallet test USDC (+ a tiny ETH drip for gas, capped), the host's wallet calls
 //    approve + openPot itself, and the server verifies the PotOpened event against the plan.
 //    Pot.host = the host's address, so leftovers and the 14-day reclaim go to the host.
+//  - MAINNET, "use stock I own" (escrow v5, c.mode === 'tokens'): no USDC and no swap. The server reads the
+//    host wallet's stock balances, re-plans the gifts onto tickers the wallet holds (raw amount = USD value
+//    at the router spot quote, floored) and the wallet sends one exact approve per token + openPotTokens.
 //  - SPONSORED demo pot (fallback): the relayer mints test USDC and opens the pot itself.
 // Claims are gasless: the oracle (same key as the relayer on testnet) signs, the relayer submits.
 // Gift ids in the UI are NOT escrow indexes: room._plan.perm[escrowIdx] = giftId is a secret random
@@ -31,6 +34,8 @@ const ABI = parseAbi([
   'function hostAllowed(address) view returns (bool)',
   'function uiMultiplier() view returns (uint256)',
   'function openPot(bytes32 room, address[] stocks, uint256[] amounts, uint256[] minOut) returns (uint256)',
+  'function openPotTokens(bytes32 room, address[] stocks, uint256[] amounts) returns (uint256)',
+  'function VERSION() view returns (uint256)',
   'function claim(uint256 potId, uint256 giftIdx, address to, bytes sig)',
   'function cancel(uint256 potId, bytes sig)',
   'function cancelled(uint256 potId) view returns (bool)',
@@ -66,6 +71,39 @@ const EXTRA_BPS = { NVDA: 100n };
 const extraBps = t => (process.env.CHAIN_ID === '8453' || +process.env.CHAIN_ID === 8453) ? (EXTRA_BPS[t] || 0n) : 0n;
 /** Shares shown to people: raw token units * uiMultiplier / 1e18, in the token's decimals. */
 export function fmtShares(raw, decimals = 18, mult = WAD) { return formatUnits(BigInt(raw) * BigInt(mult) / WAD, decimals); }
+/* ---- tokens mode ("use stock I own"): pure planning helpers ---- */
+export const TOKEN_CAP_BPS = 9800n; // plan at 98% of the caps so a spot move before the tx cannot trip the onchain check
+const centsDown = u => u / 10_000n * 10_000n; // USDC units floored to the cent
+/** Gift values (USD) -> USDC units for a tokens pot: each gift at most 98% of maxGift, and if the pot is over
+ *  98% of maxPot every gift is scaled down (floored to the cent). */
+export function trimValues(values, maxGift, maxPot, bps = TOKEN_CAP_BPS) {
+  const gc = centsDown(BigInt(maxGift) * bps / 10_000n), pc = centsDown(BigInt(maxPot) * bps / 10_000n);
+  let u = values.map(v => { const x = BigInt(Math.round(v * 100)) * 10_000n; return x > gc ? gc : x; });
+  const sum = u.reduce((a, b) => a + b, 0n);
+  if (sum > pc) u = u.map(x => centsDown(x * pc / sum));
+  return u;
+}
+/** Put every gift (USDC units) on a ticker the wallet holds. held = [{ticker, raw, unit}] with unit = raw token
+ *  units per 1 USDC (router.quote(stock, 1e6)). A gift on ticker k costs floor(units * unit_k / 1e6) raw, and the
+ *  per-ticker sum never exceeds raw. Spreads gifts over tickers when it can. -> [{ticker, amount}] by gift, or null. */
+export function fitGifts(units, held) {
+  const order = units.map((_, i) => i).sort((a, b) => (units[b] > units[a] ? 1 : units[b] < units[a] ? -1 : a - b));
+  const left = held.map(h => BigInt(h.raw)), used = held.map(() => 0), pick = Array(units.length).fill(-1);
+  const need = (i, k) => BigInt(units[i]) * BigInt(held[k].unit) / 1_000_000n;
+  const usdLeft = k => left[k] * 1_000_000n / BigInt(held[k].unit);
+  let nodes = 0;
+  const go = d => {
+    if (d === order.length) return true;
+    if (++nodes > 50_000) return false;
+    const i = order[d];
+    const ks = held.map((_, k) => k).filter(k => BigInt(held[k].unit) > 0n && need(i, k) > 0n && need(i, k) <= left[k])
+      .sort((a, b) => used[a] - used[b] || (usdLeft(b) > usdLeft(a) ? 1 : usdLeft(b) < usdLeft(a) ? -1 : a - b));
+    for (const k of ks) { const n = need(i, k); left[k] -= n; used[k]++; pick[i] = k; if (go(d + 1)) return true; left[k] += n; used[k]--; }
+    pick[i] = -1; return false;
+  };
+  return go(0) ? pick.map((k, i) => ({ ticker: held[k].ticker, amount: need(i, k) })) : null;
+}
+const andList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a.at(-1);
 const usdOf = v => { const n = Number(v) / 1e6; return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2)); };
 
 export async function initChain({ dir, log = console.log } = {}) {
@@ -151,8 +189,11 @@ export async function initChain({ dir, log = console.log } = {}) {
     try { return await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'hostAllowed', args: [getAddress(address)] }); } catch { return false; }
   }
   if (MAINNET) { await Promise.all([refreshMults(), refreshCaps()]); setInterval(refreshMults, 3600e3).unref(); setInterval(() => refreshCaps().catch(() => {}), 60_000).unref(); }
+  // "use stock I own" needs openPotTokens (escrow v5): ask the contract, fall back to the deployment file
+  let tokensOk = false;
+  if (MAINNET) { try { tokensOk = (await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'VERSION' })) >= 5n; } catch { tokensOk = (dep.escrowVersion || 0) >= 5; } }
   const info = () => MAINNET
-    ? { id: chainId, name: dep.name, escrow: dep.escrow, explorer, mainnet: true, marketOpen: marketOpen(), tickers,
+    ? { id: chainId, name: dep.name, escrow: dep.escrow, explorer, mainnet: true, marketOpen: marketOpen(), tickers, tokens: tokensOk,
         caps: { maxPot: Number(caps.maxPot) / 1e6, maxGift: Number(caps.maxGift) / 1e6, paused: caps.openPaused, inviteOnly: caps.allowlistOn, onchain: caps.onchain } }
     : { id: chainId, name: dep.name, escrow: dep.escrow, explorer };
   /** Escrow index of a UI gift id (identity for rooms planned before the permutation existed). */
@@ -244,7 +285,8 @@ export async function initChain({ dir, log = console.log } = {}) {
     const minOut = quotes.map((x, i) => x * (10_000n - bps - extraBps(gifts[perm[i]].ticker)) / 10_000n);
     const total = amounts.reduce((a, b) => a + b, 0n);
     const roomId = keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
-    room._plan = { roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
+    const base = gifts.map(g => ({ ticker: g.ticker, value: g.value })); // the game's own draw, kept so a tokens plan can be rebuilt or undone
+    room._plan = { mode: 'usdc', roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), base, stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
     if (MAINNET) Object.assign(room._plan, { mainnet: true, bps: Number(bps), marketOpen: open, quotes: quotes.map(String), expiresAt: room._plan.at + PLAN_TTL_MS });
     return room._plan;
   }
@@ -255,6 +297,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     const p = room._plan;
     if (!MAINNET || !p) return p;
     if (room.host?.chain?.status === 'confirming') throw userErr('Your wallet already sent the pot. Waiting for it to land.');
+    if (p.mode === 'tokens') { await planTokens(room, p.hostAddr || room.host.chain.hostAddr, { keep: true }); log(`chain: room ${room.code} tokens plan re-priced`); return room._plan; }
     const quotes = await Promise.all(p.stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, BigInt(p.amounts[i])] })));
     if (quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
     const open = marketOpen(), bps = slippageBps(open), at = Date.now();
@@ -266,6 +309,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   /** What the host's wallet must send: approve(escrow, total) then openPot(...) in escrow order. */
   function hostCalls(room) {
     const p = room._plan;
+    if (p.mode === 'tokens') return tokenCalls(room);
     const approve = encodeFunctionData({ abi: ABI, functionName: 'approve', args: [p.escrow, BigInt(p.total)] });
     const open = encodeFunctionData({ abi: ABI, functionName: 'openPot', args: [p.roomId, p.stocks, big(p.amounts), big(p.minOut)] });
     return {
@@ -275,6 +319,79 @@ export async function initChain({ dir, log = console.log } = {}) {
       calls: [{ to: dep.usdc, data: approve, value: '0x0' }, { to: p.escrow, data: open, value: '0x0', gas: '0x' + (MAINNET ? 400_000 + 450_000 * p.stocks.length : 300_000 + 220_000 * p.stocks.length).toString(16) }],
     };
   }
+
+  /* ---------------- mainnet tokens mode: the host deposits stock it already holds ---------------- */
+  /** Stock balances of a wallet: [{ticker, symbol, token, raw, unit, usdUnits}] for raw > 0, in catalog order.
+   *  unit = router.quote(stock, 1e6) (raw token units per 1 USDC, 0 when there is no price). */
+  async function holdingsOf(address) {
+    const to = getAddress(address);
+    const rows = await Promise.all(tickers.map(async t => {
+      const token = getAddress(dep.stocks[t].address);
+      const [raw, unit] = await Promise.all([
+        pub.readContract({ address: token, abi: ABI, functionName: 'balanceOf', args: [to] }),
+        pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [token, 1_000_000n] }).catch(() => 0n),
+      ]);
+      return { ticker: t, symbol: symbolOf(t), token, raw, unit, usdUnits: unit > 0n ? raw * 1_000_000n / unit : 0n };
+    }));
+    return rows.filter(r => r.raw > 0n);
+  }
+  const holdView = h => ({ ticker: h.ticker, symbol: h.symbol, raw: String(h.raw), shares: fmtStock(h.token, h.raw), usd: Number(h.usdUnits / 10_000n) / 100 });
+  /** Wallet holdings for the fund sheet (host sockets only): {address, at, totalUsd, list:[{ticker, symbol, raw, shares, usd}]}. */
+  async function holdings(address) {
+    const all = await holdingsOf(address);
+    return { address: getAddress(address), at: Date.now(), totalUsd: Number(all.reduce((a, h) => a + h.usdUnits, 0n) / 10_000n) / 100, list: all.map(holdView) };
+  }
+  /** Re-plan the room's gifts onto stock the wallet holds. Keeps every gift's USD value (trimmed to 98% of the
+   *  caps), swaps tickers to held ones, raw amount = value at the spot quote (floored), per-ticker sum <= balance.
+   *  keep = same room id and order (a re-price of a stale tokens plan). Throws user-facing errors, and leaves
+   *  room._hold = the wallet's holdings either way. */
+  async function planTokens(room, address, { keep = false } = {}) {
+    if (!MAINNET) throw userErr('Funding with your own stock is for mainnet only');
+    if (!tokensOk) throw userErr('Funding with your own stock is not on yet. Pay with USDC.');
+    const old = room._plan; if (!old) throw userErr('No pot planned');
+    const to = getAddress(address), base = old.base || old.gifts;
+    await refreshCaps(30_000);
+    if (caps.openPaused) throw userErr('New pots are paused right now. Try again later.');
+    const all = await holdingsOf(to);
+    room._hold = { address: to, at: Date.now(), totalUsd: Number(all.reduce((a, h) => a + h.usdUnits, 0n) / 10_000n) / 100, list: all.map(holdView) };
+    if (!all.length) throw userErr('This wallet holds none of the stocks in this beta. Pay with USDC or use another wallet.');
+    const pool = Array.isArray(room.host?.stocks) && room.host.stocks.length ? room.host.stocks : tickers;
+    const held = all.filter(h => pool.includes(h.ticker) && h.unit > 0n);
+    if (!held.length) throw userErr(`This wallet holds ${andList(all.map(h => h.ticker))}, not the stocks you picked. Pick those or pay with USDC.`);
+    const units = trimValues(base.map(g => g.value), caps.maxGift, caps.maxPot);
+    if (units.some(u => u <= 0n)) throw userErr('A gift is too small. Raise the pot.');
+    const fit = fitGifts(units, held);
+    if (!fit) throw userErr(`You have ${andList(held.map(h => usdOf(centsDown(h.usdUnits)) + ' of ' + h.ticker))}. Lower the pot or pick other stocks.`);
+    const gifts = base.map((g, i) => ({ ticker: fit[i].ticker, value: Number(units[i]) / 1e6 }));
+    let perm = keep && old.mode === 'tokens' && old.perm?.length === gifts.length ? old.perm : null;
+    if (!perm) { perm = gifts.map((_, i) => i); for (let i = perm.length - 1; i > 0; i--) { const j = crypto.randomInt(i + 1); [perm[i], perm[j]] = [perm[j], perm[i]]; } }
+    const stocks = perm.map(id => getAddress(dep.stocks[gifts[id].ticker].address)), amounts = perm.map(id => fit[id].amount);
+    // one exact approve per token: the sum of that token's gifts
+    const sums = new Map(); stocks.forEach((s, i) => sums.set(s, (sums.get(s) || 0n) + amounts[i]));
+    const approvals = [...sums].map(([token, amount]) => ({ token, ticker: byAddr.get(token.toLowerCase()).ticker, amount: String(amount) }));
+    const total = units.reduce((a, b) => a + b, 0n), at = Date.now();
+    const roomId = keep && old.mode === 'tokens' ? old.roomId : keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
+    room._plan = { mode: 'tokens', roomId, escrow: dep.escrow, perm, gifts, base, stocks, amounts: amounts.map(String), minOut: amounts.map(String), total: String(total), approvals, hostAddr: to,
+      trimmed: units.some((u, i) => u !== BigInt(Math.round(base[i].value * 100)) * 10_000n), units: Object.fromEntries(held.map(h => [h.ticker, String(h.unit)])),
+      at, mainnet: true, marketOpen: marketOpen(), expiresAt: at + PLAN_TTL_MS, ...(keep && old.mode === 'tokens' && old.fromBlock != null ? { fromBlock: old.fromBlock } : {}) };
+    return room._plan;
+  }
+  /** Tokens plan -> wallet calls: approve(escrow, exact sum) on each stock token used, then openPotTokens (last call). */
+  function tokenCalls(room) {
+    const p = room._plan, n = p.stocks.length;
+    const open = encodeFunctionData({ abi: ABI, functionName: 'openPotTokens', args: [p.roomId, p.stocks, big(p.amounts)] });
+    const use = p.approvals.map(a => ({ ticker: a.ticker, symbol: symbolOf(a.ticker), raw: a.amount, shares: fmtStock(a.token, BigInt(a.amount)),
+      gifts: p.gifts.filter(g => g.ticker === a.ticker).length, usd: Math.round(p.gifts.filter(g => g.ticker === a.ticker).reduce((s, g) => s + g.value * 100, 0)) / 100 }));
+    return {
+      chainId, chainHex: '0x' + chainId.toString(16), chainName: dep.name, rpc: 'https://mainnet.base.org', explorer,
+      mainnet: true, mode: 'tokens', expiresAt: p.expiresAt, marketOpen: p.marketOpen, caps: info().caps, trimmed: !!p.trimmed, use,
+      escrow: p.escrow, usdc: dep.usdc, roomId: p.roomId, total: p.total, totalUsd: Number(BigInt(p.total)) / 1e6, gifts: n,
+      calls: [...p.approvals.map(a => ({ to: a.token, data: encodeFunctionData({ abi: ABI, functionName: 'approve', args: [p.escrow, BigInt(a.amount)] }), value: '0x0' })),
+        { to: p.escrow, data: open, value: '0x0', gas: '0x' + (400_000 + 300_000 * n).toString(16) }],
+    };
+  }
+  /** Chain facts a host client needs before any calls exist (tokens mode before the wallet is connected). */
+  const netCalls = () => ({ chainId, chainHex: '0x' + chainId.toString(16), chainName: dep.name, rpc: chainId === 84532 ? 'https://sepolia.base.org' : MAINNET ? 'https://mainnet.base.org' : rpc, explorer, ...(MAINNET ? { mainnet: true, caps: info().caps } : {}), escrow: dep.escrow });
 
   /* ---------------- host funding: test USDC + capped gas drip, then watch PotOpened ---------------- */
   const DRIP_MIN = parseEther(env.DRIP_MIN_ETH || '0.0003');      // drip only below this balance
@@ -326,6 +443,16 @@ export async function initChain({ dir, log = console.log } = {}) {
     await refreshCaps();
     if (caps.openPaused) throw userErr('New pots are paused right now. Try again later.');
     if (!(await hostAllowed(to))) throw userErr('This beta is invite only');
+    if (c.mode === 'tokens') { // use stock the wallet already holds: no USDC needed
+      await planTokens(room, to, { keep: room._plan.mode === 'tokens' && room._plan.hostAddr === to });
+      const eth = await pub.getBalance({ address: to });
+      if (eth === 0n) throw userErr('This wallet needs a little ETH on Base for gas.');
+      room._plan.prepTx = []; room._plan.fromBlock ??= Number(await pub.getBlockNumber()) - 2;
+      c.status = 'ready'; onUpdate(true);
+      log(`chain: room ${room.code} host ${to} ready on mainnet with own stock (${room._plan.approvals.map(a => a.ticker).join(' ')}, nothing sent)`);
+      return { to, mode: 'tokens', ethBal: formatUnits(eth, 18), txs: [] };
+    }
+    if (room._plan.mode === 'tokens') await plan(room, room._plan.base); // switched back to USDC: the game's own draw again
     const ce = capErr(room._plan.gifts); if (ce) throw userErr(ce);
     if (!planFresh(room)) await replan(room);
     const need = BigInt(room._plan.total);
@@ -344,7 +471,8 @@ export async function initChain({ dir, log = console.log } = {}) {
     const p = room._plan, a = ev.args;
     if (a.room !== p.roomId) return 'wrong room';
     if (room.host.chain.hostAddr && a.host.toLowerCase() !== room.host.chain.hostAddr.toLowerCase()) return 'opened by another address ' + a.host;
-    if (a.total !== BigInt(p.total) || Number(a.gifts) !== p.stocks.length) return 'amounts do not match the plan';
+    // tokens pots: the escrow's total is the USDC value at the spot of the tx, so only the raw amounts are compared (minOut = amounts)
+    if ((p.mode !== 'tokens' && a.total !== BigInt(p.total)) || Number(a.gifts) !== p.stocks.length) return 'amounts do not match the plan';
     const gs = await pub.readContract({ address: escrow, abi: ABI, functionName: 'getGifts', args: [a.potId] });
     for (let i = 0; i < gs.length; i++) {
       if (gs[i].token.toLowerCase() !== p.stocks[i].toLowerCase()) return 'stocks do not match the plan';
@@ -571,7 +699,7 @@ export async function initChain({ dir, log = console.log } = {}) {
 
   log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address}`);
   return {
-    mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, refreshCaps, fmtStock, caps: () => ({ ...caps }),
+    mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,
