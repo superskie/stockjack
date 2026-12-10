@@ -24,6 +24,12 @@ const ABI = parseAbi([
   'function allowance(address,address) view returns (uint256)',
   'function approve(address spender, uint256 amount) returns (bool)',
   'function quote(address stock, uint256 usdcIn) view returns (uint256)',
+  'function maxPot() view returns (uint256)',
+  'function maxGift() view returns (uint256)',
+  'function openPaused() view returns (bool)',
+  'function allowlistOn() view returns (bool)',
+  'function hostAllowed(address) view returns (bool)',
+  'function uiMultiplier() view returns (uint256)',
   'function openPot(bytes32 room, address[] stocks, uint256[] amounts, uint256[] minOut) returns (uint256)',
   'function claim(uint256 potId, uint256 giftIdx, address to, bytes sig)',
   'function cancel(uint256 potId, bytes sig)',
@@ -38,13 +44,37 @@ const ABI = parseAbi([
 ]);
 const SLIPPAGE_BPS = 100n; // minOut = router quote - 1%
 
+/* ---------------- mainnet mode (CHAIN_ID=8453): pure helpers, exported for tests ---------------- */
+export const MAINNET_ID = 8453;
+export const WAD = 10n ** 18n;
+export const PLAN_TTL_MS = 5 * 60e3;            // a mainnet plan (minOut) is stale after 5 minutes
+export const FALLBACK_MAX_POT = 25_000_000n;    // $25 when the escrow cap cannot be read
+export const FALLBACK_MAX_GIFT = 10_000_000n;   // $10
+export const ELIGIBLE_TEXT = "I'm 18+, not a US person, and not in a restricted or sanctioned country";
+export const MAINNET_FOOTER = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';
+/** NYSE regular hours: Mon-Fri 9:30-16:00 America/New_York (holidays are not modelled). */
+export function marketOpen(now = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
+  if (p.weekday === 'Sat' || p.weekday === 'Sun') return false;
+  const m = (+p.hour % 24) * 60 + +p.minute;
+  return m >= 570 && m < 960;
+}
+/** minOut slippage on mainnet: 1% while the US market is open, 2% otherwise. */
+export const slippageBps = (open = marketOpen()) => (open ? 100n : 200n);
+/** Shares shown to people: raw token units * uiMultiplier / 1e18, in the token's decimals. */
+export function fmtShares(raw, decimals = 18, mult = WAD) { return formatUnits(BigInt(raw) * BigInt(mult) / WAD, decimals); }
+const usdOf = v => { const n = Number(v) / 1e6; return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2)); };
+
 export async function initChain({ dir, log = console.log } = {}) {
   const env = process.env;
   if ((env.CHAIN || '').toLowerCase() === 'off') { log('chain: off (CHAIN=off)'); return null; }
   const chainId = +(env.CHAIN_ID || 84532);
-  const rpc = env.RPC_URL || (chainId === 84532 ? 'https://sepolia.base.org' : 'http://127.0.0.1:8545');
-  const depFile = path.join(dir, 'chain', chainId + '.json');
-  const keyFile = env.STOCKJACK_KEY_FILE || path.join(os.homedir(), '.stockjack/relayer.key');
+  const MAINNET = chainId === MAINNET_ID;
+  const rpc = env.RPC_URL || (chainId === 84532 ? 'https://sepolia.base.org' : MAINNET ? 'https://mainnet.base.org' : 'http://127.0.0.1:8545');
+  // CHAIN_FILE (mainnet only) points at another deployment file, e.g. a gitignored anvil fork deployment
+  const depFile = MAINNET && env.CHAIN_FILE ? path.resolve(env.CHAIN_FILE) : path.join(dir, 'chain', chainId + '.json');
+  // mainnet never falls back to the testnet relayer key
+  const keyFile = env.STOCKJACK_KEY_FILE || path.join(os.homedir(), MAINNET ? '.stockjack/mainnet.key' : '.stockjack/relayer.key');
   let dep, key;
   try { dep = JSON.parse(fs.readFileSync(depFile, 'utf8')); } catch { log('chain: off (no ' + depFile + ')'); return null; }
   try { key = fs.readFileSync(keyFile, 'utf8').trim(); if (!key.startsWith('0x')) key = '0x' + key; } catch { log('chain: off (no key file)'); return null; }
@@ -72,7 +102,56 @@ export async function initChain({ dir, log = console.log } = {}) {
   });
   const txUrl = h => explorer ? `${explorer}/tx/${h}` : null;
   const addrUrl = a => explorer ? `${explorer}/address/${a}` : null;
-  const info = () => ({ id: chainId, name: dep.name, escrow: dep.escrow, explorer });
+  /* ---- mainnet: token units (decimals + uiMultiplier), escrow caps, user-facing errors ---- */
+  const tickers = Object.keys(dep.stocks || {});
+  const byAddr = new Map(Object.entries(dep.stocks || {}).map(([t, x]) => [String(x.address).toLowerCase(), { ticker: t, ...x }]));
+  const decOf = token => byAddr.get(String(token).toLowerCase())?.decimals ?? 18;
+  const mults = new Map(); // token (lowercase) -> {v, at}
+  async function refreshMults() {
+    if (!MAINNET) return;
+    await Promise.all([...byAddr.keys()].map(async a => {
+      try { const v = await pub.readContract({ address: a, abi: ABI, functionName: 'uiMultiplier' }); if (v > 0n) mults.set(a, { v, at: Date.now() }); }
+      catch { if (!mults.has(a)) mults.set(a, { v: WAD, at: 0 }); } // fallback 1
+    }));
+  }
+  /** Human amount of a stock token: testnet = raw / 10^decimals, mainnet = shares (raw * uiMultiplier / 1e18). */
+  const fmtStock = (token, raw) => MAINNET ? fmtShares(raw, decOf(token), mults.get(String(token).toLowerCase())?.v ?? WAD) : formatUnits(raw, decOf(token));
+  const caps = { maxPot: FALLBACK_MAX_POT, maxGift: FALLBACK_MAX_GIFT, openPaused: false, allowlistOn: false, onchain: false, at: 0 };
+  async function refreshCaps(maxAgeMs = 0) {
+    if (!MAINNET || Date.now() - caps.at < maxAgeMs) return caps;
+    const rd = fn => pub.readContract({ address: dep.escrow, abi: ABI, functionName: fn });
+    const [mp, mg, pa, al] = await Promise.allSettled([rd('maxPot'), rd('maxGift'), rd('openPaused'), rd('allowlistOn')]);
+    // 0 on chain means "no cap": the server still keeps its own $25 / $10
+    caps.maxPot = mp.status === 'fulfilled' && mp.value > 0n ? mp.value : FALLBACK_MAX_POT;
+    caps.maxGift = mg.status === 'fulfilled' && mg.value > 0n ? mg.value : FALLBACK_MAX_GIFT;
+    if (pa.status === 'fulfilled') caps.openPaused = pa.value;
+    if (al.status === 'fulfilled') caps.allowlistOn = al.value;
+    caps.onchain = mp.status === 'fulfilled' && mg.status === 'fulfilled'; caps.at = Date.now();
+    return caps;
+  }
+  const userErr = m => Object.assign(new Error(m), { user: true });
+  /** Mainnet caps for a pot of [{ticker, value}] (USD). Returns a user-facing message or null. Sync, cached caps. */
+  function capErr(gifts) {
+    if (!MAINNET) return null;
+    const bad = gifts.find(g => !dep.stocks[g.ticker]?.address);
+    if (bad) return `${bad.ticker} is not in this beta. Pick from ${tickers.join(', ')}.`;
+    const units = gifts.map(g => BigInt(Math.round(g.value * 100)) * 10_000n);
+    if (units.some(a => a > caps.maxGift)) return `Each gift can be ${usdOf(caps.maxGift)} max in this beta. Lower the amounts.`;
+    if (units.reduce((a, b) => a + b, 0n) > caps.maxPot) return `Pots are capped at ${usdOf(caps.maxPot)} in this beta. Lower the pot.`;
+    if (caps.openPaused) return 'New pots are paused right now. Try again later.';
+    return null;
+  }
+  async function hostAllowed(address) {
+    if (!MAINNET) return true;
+    await refreshCaps(30_000);
+    if (!caps.allowlistOn) return true;
+    try { return await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'hostAllowed', args: [getAddress(address)] }); } catch { return false; }
+  }
+  if (MAINNET) { await Promise.all([refreshMults(), refreshCaps()]); setInterval(refreshMults, 3600e3).unref(); setInterval(() => refreshCaps().catch(() => {}), 60_000).unref(); }
+  const info = () => MAINNET
+    ? { id: chainId, name: dep.name, escrow: dep.escrow, explorer, mainnet: true, marketOpen: marketOpen(), tickers,
+        caps: { maxPot: Number(caps.maxPot) / 1e6, maxGift: Number(caps.maxGift) / 1e6, paused: caps.openPaused, inviteOnly: caps.allowlistOn, onchain: caps.onchain } }
+    : { id: chainId, name: dep.name, escrow: dep.escrow, explorer };
   /** Escrow index of a UI gift id (identity for rooms planned before the permutation existed). */
   const escIdx = (room, giftId) => { const p = room._plan?.perm; if (!p) return giftId; const i = p.indexOf(giftId); if (i < 0) throw new Error('gift not in plan'); return i; };
   const giftOfIdx = (room, i) => room._plan?.perm ? room._plan.perm[i] : i;
@@ -87,6 +166,8 @@ export async function initChain({ dir, log = console.log } = {}) {
   // serialized sender with a local nonce so concurrent rooms/claims/drips never collide
   let q = Promise.resolve(), nonce = null;
   function send(params) {
+    // mainnet: the relayer only ever submits claims (and the claims that return leftovers). No mint, no drip, no pot.
+    if (MAINNET && params.functionName !== 'claim') return Promise.reject(new Error('mainnet relayer refuses ' + (params.functionName || 'a plain transfer')));
     const run = q.then(async () => {
       // one retry on a nonce clash (another process using the same relayer key, e.g. a test server)
       for (let k = 0; ; k++) {
@@ -146,6 +227,7 @@ export async function initChain({ dir, log = console.log } = {}) {
    *  Stores room._plan = {roomId, escrow, perm, gifts, stocks, amounts, minOut, total} (server side only). */
   async function plan(room, gifts) {
     if (!v3) throw new Error('The escrow needs an upgrade. Use a demo pot or try later.');
+    if (MAINNET) { await refreshCaps(30_000); const ce = capErr(gifts); if (ce) throw userErr(ce); }
     if (gifts.some(g => !dep.stocks[g.ticker]?.address)) throw new Error('unknown ticker in catalog');
     // secret random permutation: perm[escrowIdx] = giftId
     const perm = gifts.map((_, i) => i);
@@ -154,11 +236,28 @@ export async function initChain({ dir, log = console.log } = {}) {
     const amounts = perm.map(id => BigInt(Math.round(gifts[id].value * 100)) * 10_000n);
     if (amounts.some(a => a <= 0n)) throw new Error('gift amount must be > 0');
     const quotes = await Promise.all(stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, amounts[i]] })));
-    const minOut = quotes.map(x => x * (10_000n - SLIPPAGE_BPS) / 10_000n);
+    const open = MAINNET && marketOpen(), bps = MAINNET ? slippageBps(open) : SLIPPAGE_BPS;
+    if (MAINNET && quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
+    const minOut = quotes.map(x => x * (10_000n - bps) / 10_000n);
     const total = amounts.reduce((a, b) => a + b, 0n);
     const roomId = keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
     room._plan = { roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
+    if (MAINNET) Object.assign(room._plan, { mainnet: true, bps: Number(bps), marketOpen: open, quotes: quotes.map(String), expiresAt: room._plan.at + PLAN_TTL_MS });
     return room._plan;
+  }
+  /** Mainnet: is the plan's minOut still fresh (5 minutes)? Testnet plans never expire. */
+  const planFresh = room => !MAINNET || !room._plan || Date.now() < (room._plan.expiresAt || 0);
+  /** Mainnet: re-quote a stale plan (same room id, order and amounts, new minOut). Not once the wallet has sent it. */
+  async function replan(room) {
+    const p = room._plan;
+    if (!MAINNET || !p) return p;
+    if (room.host?.chain?.status === 'confirming') throw userErr('Your wallet already sent the pot. Waiting for it to land.');
+    const quotes = await Promise.all(p.stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, BigInt(p.amounts[i])] })));
+    if (quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
+    const open = marketOpen(), bps = slippageBps(open), at = Date.now();
+    Object.assign(p, { minOut: quotes.map(x => String(x * (10_000n - bps) / 10_000n)), quotes: quotes.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
+    log(`chain: room ${room.code} plan re-quoted (${open ? 'market open, 1%' : 'market closed, 2%'})`);
+    return p;
   }
   const big = a => a.map(BigInt);
   /** What the host's wallet must send: approve(escrow, total) then openPot(...) in escrow order. */
@@ -167,9 +266,10 @@ export async function initChain({ dir, log = console.log } = {}) {
     const approve = encodeFunctionData({ abi: ABI, functionName: 'approve', args: [p.escrow, BigInt(p.total)] });
     const open = encodeFunctionData({ abi: ABI, functionName: 'openPot', args: [p.roomId, p.stocks, big(p.amounts), big(p.minOut)] });
     return {
-      chainId, chainHex: '0x' + chainId.toString(16), chainName: dep.name, rpc: chainId === 84532 ? 'https://sepolia.base.org' : rpc, explorer,
+      chainId, chainHex: '0x' + chainId.toString(16), chainName: dep.name, rpc: chainId === 84532 ? 'https://sepolia.base.org' : MAINNET ? 'https://mainnet.base.org' : rpc, explorer,
+      ...(MAINNET ? { mainnet: true, expiresAt: p.expiresAt, marketOpen: p.marketOpen, slippageBps: p.bps, caps: info().caps } : {}),
       escrow: p.escrow, usdc: dep.usdc, roomId: p.roomId, total: p.total, totalUsd: Number(BigInt(p.total)) / 1e6, gifts: p.stocks.length,
-      calls: [{ to: dep.usdc, data: approve, value: '0x0' }, { to: p.escrow, data: open, value: '0x0', gas: '0x' + (300_000 + 220_000 * p.stocks.length).toString(16) }],
+      calls: [{ to: dep.usdc, data: approve, value: '0x0' }, { to: p.escrow, data: open, value: '0x0', gas: '0x' + (MAINNET ? 400_000 + 450_000 * p.stocks.length : 300_000 + 220_000 * p.stocks.length).toString(16) }],
     };
   }
 
@@ -190,6 +290,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   /** Give the host's address what it needs to open the pot: test USDC (owner mint) and, if it is low
    *  on ETH, one small capped gas drip. Waits until mined. Throws with a user-facing message. */
   async function prepareHost(room, address, onUpdate) {
+    if (MAINNET) return prepareHostMainnet(room, address, onUpdate);
     if (!ready) throw new Error('The testnet relayer is resting. Use a demo pot.');
     if (!room._plan) throw new Error('No pot planned');
     const to = getAddress(address), need = BigInt(room._plan.total);
@@ -210,6 +311,29 @@ export async function initChain({ dir, log = console.log } = {}) {
     room.host.chain.status = 'ready'; onUpdate(true);
     log(`chain: room ${room.code} host ${to} ready (usdc ${did.usdc || 'had it'}, eth ${did.eth || 'had it'}) ${waits.join(' ')}`);
     return { to, ...did, txs: waits.map(txUrl) };
+  }
+
+  /** Mainnet: nothing is sent to the host. Checks the invite list, the pause switch and the wallet's real
+   *  USDC + ETH, re-quotes a stale plan, then marks the room ready for the host's own approve + openPot. */
+  async function prepareHostMainnet(room, address, onUpdate) {
+    if (!ready) throw userErr('Claims are resting right now. Try again later.');
+    if (!room._plan) throw userErr('No pot planned');
+    const to = getAddress(address), c = room.host.chain;
+    c.status = 'preparing'; c.fundedBy = 'host'; c.hostAddr = to; c.hostUrl = addrUrl(to); delete c.err; delete c.hostUsdc; onUpdate(true);
+    await refreshCaps();
+    if (caps.openPaused) throw userErr('New pots are paused right now. Try again later.');
+    if (!(await hostAllowed(to))) throw userErr('This beta is invite only');
+    const ce = capErr(room._plan.gifts); if (ce) throw userErr(ce);
+    if (!planFresh(room)) await replan(room);
+    const need = BigInt(room._plan.total);
+    const [usd, eth] = await Promise.all([pub.readContract({ address: dep.usdc, abi: ABI, functionName: 'balanceOf', args: [to] }), pub.getBalance({ address: to })]);
+    c.hostUsdc = formatUnits(usd, 6);
+    if (usd < need) throw userErr(`This wallet has ${usdOf(usd)} USDC on Base. The pot needs ${usdOf(need)}.`);
+    if (eth === 0n) throw userErr('This wallet needs a little ETH on Base for gas.');
+    room._plan.prepTx = []; room._plan.fromBlock = Number(await pub.getBlockNumber()) - 2;
+    c.status = 'ready'; onUpdate(true);
+    log(`chain: room ${room.code} host ${to} ready on mainnet (usdc ${c.hostUsdc}, nothing sent)`);
+    return { to, usdcBal: c.hostUsdc, ethBal: formatUnits(eth, 18), txs: [] };
   }
 
   /** Check a PotOpened log against the plan: host, room, total, token order, amounts >= minOut. */
@@ -265,6 +389,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   // room._fund = {roomId, fromBlock, tx} is persisted (onUpdate(true) = write to disk now)
   // BEFORE openPot is sent and again right after, so a restart can find the pot instead of paying twice.
   async function openPot(room, onUpdate) {
+    if (MAINNET) throw userErr('Demo pots are off on mainnet. Fund the pot from your own wallet.');
     if (!ready) throw new Error('relayer has no ETH');
     const p = room._plan; if (!p) throw new Error('no plan');
     if (p.escrow.toLowerCase() !== dep.escrow.toLowerCase()) throw new Error('this room was planned on an older escrow ' + p.escrow + ', start a new game');
@@ -295,6 +420,7 @@ export async function initChain({ dir, log = console.log } = {}) {
 
   /** Sponsored demo pot for this room (room._plan must exist; call right after game start). */
   function fundRoom(room, onUpdate) {
+    if (MAINNET) return false; // no sponsored pots with real money
     if (!ready || !room._plan) return false;
     room.host.funded = false; room.host.fundTx = null; delete room._fund;
     room.host.chain = { ...info(), escrow: room._plan.escrow, potId: null, status: 'funding', fundedBy: 'sponsor', hostAddr: account.address, hostUrl: addrUrl(account.address) };
@@ -309,6 +435,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   function recoverFunding(room, onUpdate) {
     const c = room.host?.chain;
     if (!c || typeof c !== 'object' || c.potId != null || funding.has(room)) return false;
+    if (MAINNET) return false; // the relayer never opens pots on mainnet
     // host-funded rooms (still in the lobby) are resumed by the server with watchHost
     if (c.fundedBy === 'host' || ['planning', 'awaiting', 'preparing', 'ready', 'confirming'].includes(c.status)) return false;
     if (c.status === 'error' && !room._fund?.roomId) return false; // failed before openPot was ever sent
@@ -344,7 +471,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     catch { throw new Error('The pot is not funded yet. Try again in a minute.'); }
   }
   const symbolOf = t => dep.stocks[t]?.symbol || 't' + t;
-  const doneFrom = (room, giftId, log_) => ({ status: 'done', tx: log_.transactionHash, url: txUrl(log_.transactionHash), to: log_.args.to, symbol: symbolOf(room.gifts[giftId].ticker), amount: formatUnits(log_.args.amount, 18) });
+  const doneFrom = (room, giftId, log_) => ({ status: 'done', tx: log_.transactionHash, url: txUrl(log_.transactionHash), to: log_.args.to, symbol: symbolOf(room.gifts[giftId].ticker), amount: fmtStock(log_.args.token, log_.args.amount) });
 
   /** Sign + submit a claim of UI gift `giftId`. onSent(hash, fromBlock) fires as soon as the tx is broadcast.
    *  Throws Error with a user-facing message (err.alreadyClaimed when the gift is claimed on chain). */
@@ -361,7 +488,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     const r = await mined(h);
     const ev = parseEventLogs({ abi: ABI, logs: r.logs, eventName: 'GiftClaimed' })[0];
     const ticker = room.gifts[giftId].ticker;
-    return { tx: h, url: txUrl(h), to, potId, token: ev.args.token, symbol: symbolOf(ticker), amount: formatUnits(ev.args.amount, 18) };
+    return { tx: h, url: txUrl(h), to, potId, token: ev.args.token, symbol: symbolOf(ticker), amount: fmtStock(ev.args.token, ev.args.amount) };
   }
 
   /** Reconcile a persisted claim record {tx?, fromBlock?} of UI gift giftId with the chain.
@@ -400,16 +527,16 @@ export async function initChain({ dir, log = console.log } = {}) {
       if (x.done) continue;
       if (x.tx) { const rc = await receiptOf(x.tx).catch(() => null); if (rc?.status === 'success') { waits.push([x, rc]); continue; } }
       const g = await pub.readContract({ address: escrow, abi: ABI, functionName: 'getGift', args: [BigInt(potId), BigInt(i)] });
-      if (g.claimed) { x.done = true; x.amount = formatUnits(g.amount, 18); x.note = 'already claimed'; continue; }
+      if (g.claimed) { x.done = true; x.amount = fmtStock(g.token, g.amount); x.note = 'already claimed'; continue; }
       const sig = await signClaim(escrow, potId, i, to);
-      x.tx = await send({ address: escrow, abi: ABI, functionName: 'claim', args: [BigInt(potId), BigInt(i), to, sig], gas: 150_000n });
+      x.tx = await send({ address: escrow, abi: ABI, functionName: 'claim', args: [BigInt(potId), BigInt(i), to, sig], gas: MAINNET ? 300_000n : 150_000n });
       x.url = txUrl(x.tx); onUpdate(true);
       waits.push([x, null]);
     }
     for (const [x, rc0] of waits) {
       const rc = rc0 || await mined(x.tx);
       const ev = parseEventLogs({ abi: ABI, logs: rc.logs, eventName: 'GiftClaimed' })[0];
-      x.done = true; if (ev) x.amount = formatUnits(ev.args.amount, 18);
+      x.done = true; if (ev) x.amount = fmtStock(ev.args.token, ev.args.amount);
     }
     r.status = 'done';
     log(`chain: room ${room.code} returned ${ids.length} unopened gift(s) to host ${to}: ${r.gifts.map(x => x.tx).filter(Boolean).join(' ')}`);
@@ -429,6 +556,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   }
   /** Sponsored pots: the relayer is the pot host and cancels itself. */
   async function cancelSponsored(room) {
+    if (MAINNET) throw userErr('There are no sponsored pots on mainnet');
     const t = await cancelTicket(room);
     const h = await send({ address: t.escrow, abi: ABI, functionName: 'cancel', args: [BigInt(t.potId), t.sig] });
     await mined(h); return { tx: h, url: txUrl(h) };
@@ -440,6 +568,7 @@ export async function initChain({ dir, log = console.log } = {}) {
 
   log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address}`);
   return {
+    mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, refreshCaps, fmtStock, caps: () => ({ ...caps }),
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,

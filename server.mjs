@@ -7,7 +7,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
 import * as G from './server/game.mjs';
-import { initChain } from './server/chain.mjs';
+import { initChain, MAINNET_FOOTER, ELIGIBLE_TEXT } from './server/chain.mjs';
 import { createStore } from './server/store.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), 'public');
@@ -27,7 +27,13 @@ const uid = () => crypto.randomBytes(9).toString('base64url');
  * they keep the old pid-only flow (marked legacy:true once a TV rejoins and takes the host key). */
 const secret = () => crypto.randomBytes(16).toString('base64url'); // 128 bit
 const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; return r; };
+/* ---- mainnet mode (CHAIN_ID=8453): only the stocks in chain/8453.json, eligibility attestations ---- */
+const MAINNET = !!CHAIN?.mainnet;
+const NET_TICKERS = MAINNET ? G.FAMILY.filter(t => CHAIN.tickers.includes(t)) : null;
+const ELIGIBLE_ERR = 'Confirm you are 18+, not a US person, and not in a restricted or sanctioned country';
+/** Keep a room's stock pick inside the mainnet list ('all' = every listed stock). */
+function netStocks(room) { if (!MAINNET) return; const st = room.host.stocks; const pick = Array.isArray(st) ? st.filter(t => NET_TICKERS.includes(t)) : []; room.host.stocks = pick.length ? pick : NET_TICKERS.slice(); }
+const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; netStocks(r); return r; };
 const legacyAuth = room => !room._auth || room._auth.legacy;
 /** Does `key` prove ownership of player pid? */
 const playerOk = (room, pid, key) => { const s = room._auth?.p?.[pid]; return s ? same(key, s) : legacyAuth(room); };
@@ -54,6 +60,7 @@ function viewOf(room) {
   const v = G.view(room);
   // the escrow slot of each gift is secret until the game is over (it is public on chain from the funding tx)
   if (room.phase === 'end' && room._plan?.perm) for (const g of v.gifts) g.escrowIdx = room._plan.perm.indexOf(g.id);
+  if (MAINNET) v.net = { ...CHAIN.info(), footer: MAINNET_FOOTER, eligibleText: ELIGIBLE_TEXT, hostEligible: !!room._attest?.host };
   if (room.claims) for (const p of v.players) { const c = room.claims[p.id]; if (c) { const { status, to, tx, url, symbol, amount, note } = c; p.claim = { status, to, tx, url, symbol, amount, note }; } }
   return v;
 }
@@ -123,11 +130,13 @@ const hostSocks = entry => [...entry.socks].filter(s => s.readyState === 1 && (s
 function sendFundPlan(entry, ws) {
   const room = entry.room;
   if (!CHAIN || !room._plan || !fundLocked(room) || room.host.chain.status === 'planning') return;
-  const m = JSON.stringify({ t: 'fundPlan', ...CHAIN.hostCalls(room) });
+  if (MAINNET && !room._attest?.host) return; // mainnet: the pot plan is released only after the host's eligibility tick
+  const hc = CHAIN.hostCalls(room);
+  const m = JSON.stringify({ t: 'fundPlan', ...hc, ...(MAINNET ? { ttlMs: Math.max(0, (hc.expiresAt || 0) - Date.now()) } : {}) });
   for (const s of ws ? [ws] : hostSocks(entry)) if (s.readyState === 1 && hostSocks(entry).includes(s)) s.send(m);
 }
 const toHosts = (entry, o) => { const m = JSON.stringify(o); for (const s of hostSocks(entry)) s.send(m); };
-function resetChain(room) { room.host.chain = G.createRoom('x').host.chain; room.host.funded = false; room.host.fundTx = null; delete room._plan; delete room._fund; }
+function resetChain(room) { room.host.chain = G.createRoom('x').host.chain; room.host.funded = false; room.host.fundTx = null; delete room._plan; delete room._fund; if (room._attest) delete room._attest.host; }
 async function planPot(entry, room, gifts) {
   const up = onChain(entry, room);
   room.host.chain = { ...CHAIN.info(), potId: null, status: 'planning', fundedBy: null };
@@ -140,7 +149,7 @@ async function planPot(entry, room, gifts) {
   } catch (e) {
     console.log('chain: plan failed ' + room.code + ': ' + (e.shortMessage || e.message));
     if (entry.room !== room) return;
-    resetChain(room); toHosts(entry, { t: 'error', err: 'Could not set up the pot. Try again.' }); up(true);
+    resetChain(room); toHosts(entry, { t: 'error', err: e.user ? e.message : 'Could not set up the pot. Try again.' }); up(true);
   }
 }
 function watchHostFunding(entry, room) {
@@ -163,6 +172,22 @@ function fundCmd(entry, room, ws, m) {
     if (c.status === 'preparing') return { err: 'Hang on, your wallet top up is on its way' };
     CHAIN.stopWatch(room); resetChain(room); return { ok: true };
   }
+  if (m.t === 'fundSponsor' && MAINNET) return { err: 'Demo pots are off on mainnet. Fund the pot from your own wallet.' };
+  if (m.t === 'fundEligible') { // mainnet: the host's attestation, stored with the room, releases the pot plan
+    if (!MAINNET) return { ok: true };
+    if (m.eligible !== true) { if (room._attest) delete room._attest.host; return { err: ELIGIBLE_ERR }; }
+    (room._attest ||= {}).host = { at: Date.now(), pid: ws.pid || (ws.isTv ? 'tv' : null), address: null, text: ELIGIBLE_TEXT };
+    store.flush(room); sendFundPlan(entry);
+    return { ok: true };
+  }
+  if (m.t === 'fundReplan') { // mainnet: the 5 minute plan went stale before the wallet sent it
+    if (!MAINNET) return { ok: true };
+    if (!room._attest?.host) return { err: ELIGIBLE_ERR };
+    if (!['awaiting', 'ready'].includes(c.status)) return { err: 'The pot is already on its way' };
+    CHAIN.replan(room).then(() => { if (entry.room === room) { store.flush(room); sendFundPlan(entry); } },
+      e => { console.log('chain: replan failed ' + room.code + ': ' + (e.shortMessage || e.message)); toHosts(entry, { t: 'error', err: e.user ? e.message : 'Could not refresh the prices. Try again.' }); });
+    return { ok: true };
+  }
   if (m.t === 'fundSponsor') {
     if (c.status === 'confirming') return { err: 'Your wallet already sent the pot. Waiting for it to land.' };
     if (c.status === 'preparing') return { err: 'Hang on, your wallet top up is on its way' };
@@ -175,20 +200,26 @@ function fundCmd(entry, room, ws, m) {
   if (m.t === 'fundAddr') {
     if (!['awaiting', 'ready'].includes(c.status)) return { err: 'The pot is already on its way' };
     if (!CHAIN.isAddress(m.address)) return { err: 'That does not look like a wallet address' };
+    if (MAINNET) {
+      if (m.eligible !== true || !room._attest?.host) return { err: ELIGIBLE_ERR };
+      Object.assign(room._attest.host, { address: m.address, addrAt: Date.now() }); store.flush(room);
+    }
     const cap = capHit('prep', ws.ip); if (cap) return { err: cap };
     CHAIN.prepareHost(room, m.address, up).then(info => {
       if (entry.room !== room) return;
+      if (MAINNET) sendFundPlan(entry); // the plan may have been re-quoted
       toHosts(entry, { t: 'fundReady', ...info });
       watchHostFunding(entry, room);
     }, e => {
       console.log('chain: prepare host failed ' + room.code + ': ' + (e.shortMessage || e.message));
       if (entry.room !== room || room.host.chain !== c) return;
-      c.status = 'awaiting'; c.err = e.shortMessage ? 'Could not top up your wallet. Try again.' : e.message; up(true);
+      c.status = 'awaiting'; c.err = e.shortMessage ? (MAINNET ? 'Could not check your wallet. Try again.' : 'Could not top up your wallet. Try again.') : e.message; up(true);
     });
     return { ok: true };
   }
   if (m.t === 'fundSent') {
     if (!['ready', 'confirming'].includes(c.status)) return { err: 'Connect your wallet first' };
+    if (MAINNET && !room._attest?.host) return { err: ELIGIBLE_ERR };
     if (typeof m.tx === 'string' && /^0x[0-9a-fA-F]{64}$/.test(m.tx)) { room._plan.tx = m.tx; room.host.fundTx = m.tx; c.fundUrl = CHAIN.txUrl(m.tx); }
     c.status = 'confirming'; delete c.err;
     watchHostFunding(entry, room); up(true);
@@ -236,6 +267,8 @@ const server = http.createServer((req, res) => {
     return e ? json(res, 200, { ok: true, code, phase: e.room.phase, players: e.room.players.length, host: e.room.hostPid ? e.room.host.name : null }) : json(res, 404, { ok: false, err: 'No room with that code' });
   }
   if (u.pathname === '/api/claim') return apiClaim(req, res);
+  // which network this server runs on (clients pick their copy from it). Testnet / chain off: {mainnet:false}
+  if (u.pathname === '/api/chain') return json(res, 200, MAINNET ? { ok: true, ...CHAIN.info(), footer: MAINNET_FOOTER, eligibleText: ELIGIBLE_TEXT } : { ok: true, mainnet: false });
   if (u.pathname === '/api/health') return json(res, 200, { ok: true, rooms: rooms.size });
   // pretty join links: /j/CODE -> phone
   let p = u.pathname;
@@ -331,7 +364,7 @@ wss.on('connection', (ws, req) => {
     let m; try { m = JSON.parse(raw); } catch { return; }
     const room = entry.room; const now = Date.now(); let r = { ok: true };
     const isHost = ws.isHost || (!ws.isTv && pid && pid === room.hostPid);
-    const HOSTCMD = ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again', 'fundAddr', 'fundSent', 'fundSponsor', 'fundCancel', 'abort', 'abortSent'];
+    const HOSTCMD = ['addBot', 'fillBots', 'kick', 'start', 'host', 'fund', 'speed', 'again', 'fundAddr', 'fundSent', 'fundSponsor', 'fundCancel', 'abort', 'abortSent', 'fundEligible', 'fundReplan'];
     if (!isHost && HOSTCMD.includes(m.t)) { if (ws.isTv || m.t !== 'start') send({ t: 'error', err: ws.isTv ? 'This screen is watching only. The host runs the game.' : 'Only the host can do that' }); return; }
     if (isHost && fundLocked(room) && ['addBot', 'fillBots', 'start', 'host', 'again', 'fund'].includes(m.t)) { send({ t: 'error', err: 'Finish or cancel the pot funding first' }); return; }
     if (isHost && HOSTCMD.includes(m.t)) {
@@ -342,11 +375,17 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'kick') G.removePlayer(room, m.pid);
       else if (m.t === 'start') {
         if (CHAIN && CHAIN.isReady()) { // plan first (dry run with the same seed), the host funds, then play
+          netStocks(room);
           const probe = structuredClone(room); r = G.start(probe, now);
+          if (r.ok && MAINNET) { const ce = CHAIN.capErr(probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) }))); if (ce) r = { err: ce }; }
           if (r.ok) planPot(entry, room, probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) })));
         } else r = G.start(room, now);
       }
-      else if (m.t === 'host') r = G.setHost(room, m);
+      else if (m.t === 'host') {
+        if (MAINNET && Array.isArray(m.stocks)) { const bad = m.stocks.map(t => String(t).toUpperCase()).find(t => G.STOCKS[t] && !NET_TICKERS.includes(t)); if (bad) m = { ...m, stocks: undefined, _bad: bad }; }
+        if (MAINNET && m.stocks === 'all') m = { ...m, stocks: NET_TICKERS.slice() };
+        r = m._bad ? { err: m._bad + ' is not in this beta' } : G.setHost(room, m);
+      }
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
       else if (m.t === 'again') { entry.room = freshRound(room); }
@@ -397,6 +436,12 @@ async function apiClaim(req, res) {
   if (giftIdx < 0) return json(res, 409, { ok: false, err: 'You do not hold a gift' });
   if (!CHAIN || !CHAIN.isFunding(room)) return json(res, 409, { ok: false, err: 'This game is not on chain. Use the demo claim.', demo: true });
   if (!CHAIN.isAddress(body.address)) return json(res, 400, { ok: false, err: 'That does not look like a wallet address' });
+  // mainnet: no claim ticket is signed without the player's eligibility attestation, which is stored with the room
+  if (MAINNET || room.host.chain?.mainnet) {
+    if (body.eligible !== true) return json(res, 403, { ok: false, err: ELIGIBLE_ERR, needEligible: true });
+    ((room._attest ||= {}).players ||= {})[p.id] = { at: Date.now(), address: body.address, text: ELIGIBLE_TEXT };
+    store.flush(room);
+  }
   room.claims ||= {};
   const key = room.code + ':' + p.id;
   // a pending claim nobody in this process is working on (restored after a restart): check the chain first
