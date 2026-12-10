@@ -129,7 +129,7 @@
     if (st === 'planning') return `<span class="sjf-k">${KICK}</span><h2>Wrapping the gifts</h2><div class="sjf-sm">Checking live prices and sealing the boxes ${DOTS}</div>`;
     if (st === 'awaiting') {
       const b = busy === 'connect', off = b || !ok ? ' disabled' : '';
-      return head + tgl + `<div class="sjf-why">${SHIELD}<span>${tok ? 'Gifts are filled with stock you already own. No USDC, no swap. They sit in the escrow, never with Stockjack. Unopened gifts come back to you.' : 'You fund it from your own wallet with real USDC. Gifts sit in the escrow, never with Stockjack. Unopened gifts come back to you.'}</span></div>
+      return head + tgl + (holdH ? '' : `<div class="sjf-why">${SHIELD}<span>${tok ? 'Gifts are filled with stock you already own. No USDC, no swap. They sit in the escrow, never with Stockjack. Unopened gifts come back to you.' : 'You fund it from your own wallet with real USDC. Gifts sit in the escrow, never with Stockjack. Unopened gifts come back to you.'}</span></div>`) + `
         ${holdH}${holdH ? errH : ''}
         <label class="sjf-el"><input type="checkbox" data-f="elig"${ok ? ' checked' : ''}><span>${esc(ni.eligibleText || ELIG)}</span></label>
         <button class="btn-felt gold" data-f="ba"${off}>${WALLET}<span><b>${b && walletKind === 'ba' ? 'CONNECTING...' : holdH ? 'CHECK AGAIN' : 'CONNECT WALLET'}</b><small>${ok ? (tok ? 'Base Account with a passkey. Needs stock and a little ETH on Base' : 'Base Account with a passkey. Needs USDC and a little ETH on Base') : 'Tick the box above first'}</small></span></button>
