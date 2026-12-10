@@ -25,12 +25,14 @@ await until(() => leo.hello && sam.hello && maya.hello);
 tv.ws.send(JSON.stringify({ t: 'speed', ms: 300 })); tv.ws.send(JSON.stringify({ t: 'fillBots', n: 5 }));
 await until(() => tv.last?.players.length === 5);
 tv.ws.send(JSON.stringify({ t: 'start' }));
+await until(() => tv.last?.host.chain?.status === 'awaiting', 20000, 'awaiting');
+tv.ws.send(JSON.stringify({ t: 'fundSponsor' })); // sponsored demo pot (test-host-fund covers the host wallet)
 await until(() => tv.last?.phase === 'play');
 check(tv.last.host.chain?.escrow?.toLowerCase() === dep.escrow.toLowerCase(), `room ${code} has chain info ${JSON.stringify(tv.last.host.chain)}`);
 const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify({ t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
 auto(leo); auto(sam); auto(maya);
 // claim before the end is refused
-const early = await post({ code, pid: leo.hello.pid, address: privateKeyToAccount(generatePrivateKey()).address });
+const early = await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: privateKeyToAccount(generatePrivateKey()).address });
 check(early.status === 409 && !early.ok, 'claim during play rejected: ' + early.err);
 await until(() => tv.last?.phase === 'end', 90000, 'end');
 await until(() => tv.last?.host.funded, 60000, 'funded');
@@ -40,22 +42,24 @@ check(!!h.fundTx && h.chain.potId > 0, `pot ${h.chain.potId} funded tx ${h.fundT
 const s = tv.last; const leoGift = s.gifts.find(g => g.owner === leo.hello.pid);
 const fresh = privateKeyToAccount(generatePrivateKey()).address;
 const tok = dep.stocks[leoGift.ticker].address;
+check(s.gifts.every(g => Number.isInteger(g.escrowIdx)), 'escrow index revealed after the end: ' + s.gifts.map(g => g.id + '->' + g.escrowIdx).join(' '));
 check((await pub.readContract({ address: tok, abi: erc, functionName: 'balanceOf', args: [fresh] })) === 0n, 'fresh address starts empty');
-check((await post({ code, pid: leo.hello.pid, address: '0x1234' })).status === 400, 'bad address rejected');
+check((await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: '0x1234' })).status === 400, 'bad address rejected');
+check((await post({ code, pid: leo.hello.pid, address: fresh })).status === 403, 'claim without the player secret rejected (403)');
 check((await post({ code, pid: 'nobody', address: fresh })).status === 404, 'unknown player rejected');
-const r1 = await post({ code, pid: leo.hello.pid, address: fresh });
+const r1 = await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: fresh });
 check(r1.ok && /^0x[0-9a-f]{64}$/.test(r1.tx), `Leo claimed ${r1.amount} ${r1.symbol} (${leoGift.ticker}) to ${fresh} tx ${r1.tx}`);
 const bal = await pub.readContract({ address: tok, abi: erc, functionName: 'balanceOf', args: [fresh] });
 check(bal > 0n, `on-chain balance of ${fresh}: ${bal} ${await pub.readContract({ address: tok, abi: erc, functionName: 'symbol' })}`);
-const r2 = await post({ code, pid: leo.hello.pid, address: fresh });
+const r2 = await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: fresh });
 check(r2.status === 409 && r2.err === 'Already claimed', 'double claim rejected: ' + r2.err);
-const r3 = await post({ code, pid: sam.hello.pid, address: '0x000000000000000000000000000000000000bEEF' });
+const r3 = await post({ code, pid: sam.hello.pid, key: sam.hello.key, address: '0x000000000000000000000000000000000000bEEF' });
 check(r3.ok, 'second player (Sam) claimed: ' + (r3.tx || r3.err));
 await until(() => leo.last.players.find(p => p.id === leo.hello.pid)?.claim?.tx === r1.tx, 5000, 'claim in state');
 check(true, 'claim receipt visible in room state');
 // reconnecting phone sees its claim
 leo.ws.close(); await wait(200);
-const leo2 = await open(`role=phone&code=${code}&pid=${leo.hello.pid}`); await until(() => leo2.last);
+const leo2 = await open(`role=phone&code=${code}&pid=${leo.hello.pid}&key=${leo.hello.key}`); await until(() => leo2.last);
 check(leo2.last.players.find(p => p.id === leo.hello.pid)?.claim?.status === 'done', 'reconnected phone sees claimed');
 fs.writeFileSync(process.env.OUT || 'test-chain.last.json', JSON.stringify({ code, leo: leo.hello.pid, sam: sam.hello.pid, maya: maya.hello.pid, fresh, tx: r1.tx, ticker: leoGift.ticker, token: tok, fundTx: h.fundTx, potId: h.chain.potId }, null, 2));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

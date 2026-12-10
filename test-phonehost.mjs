@@ -7,10 +7,13 @@ const h=await open('role=phone&create=1&name=Mom'); await until(()=>h.hello&&h.l
 console.log('created',h.hello.code,'hostPid ok',h.last.hostPid===h.hello.pid);
 const g=await open(`role=phone&code=${h.hello.code}&name=Leo`); await until(()=>g.hello);
 g.ws.send(JSON.stringify({t:'start'})); await wait(200);
-console.log('non-host start rejected:', h.last.phase==='lobby');
+console.log('non-host start rejected:', h.last.phase==='lobby', 'host got a secret:', !!h.hello.key);
+const tv=await open(`role=tv&code=${h.hello.code}`); await until(()=>tv.hello); tv.ws.send(JSON.stringify({t:'addBot'})); await wait(200);
+console.log('TV on a phone-hosted room is a viewer:', tv.hello.host===false && h.last.players.length===2);
 h.ws.send(JSON.stringify({t:'speed',ms:300})); h.ws.send(JSON.stringify({t:'fillBots',n:5})); await until(()=>h.last.players.length===5);
 h.ws.send(JSON.stringify({t:'host',gifts:7,mode:'custom',amounts:[1,2,3,4,5,6,7]})); await until(()=>h.last.host.giftCount===7);
-h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play'); console.log('phone host started 7 gifts, $'+h.last.host.total+' pot:', h.last.gifts.length===7&&h.last.host.total===28);
+h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play'||h.last.host.chain?.status==='awaiting');
+if(h.last.phase!=='play'){console.log('chain on: fund sheet step, host picks the demo pot');h.ws.send(JSON.stringify({t:'fundSponsor'}))} await until(()=>h.last.phase==='play'); console.log('phone host started 7 gifts, $'+h.last.host.total+' pot:', h.last.gifts.length===7&&h.last.host.total===28);
 const auto=ph=>ph.ws.on('message',()=>{const s=ph.last;if(s?.phase==='play'&&s.chooser===ph.hello.pid&&ph.b!==s.events.at(-1)?.id){ph.b=s.events.at(-1)?.id;const w=s.gifts.find(x=>!x.open);ph.ws.send(JSON.stringify({t:'unwrap',gift:w.id}))}});
 auto(h);auto(g);
 await until(()=>h.last.phase==='end',60000); console.log('ended');
