@@ -11,8 +11,12 @@ console.log('non-host start rejected:', h.last.phase==='lobby');
 h.ws.send(JSON.stringify({t:'speed',ms:300})); h.ws.send(JSON.stringify({t:'fillBots',n:5})); await until(()=>h.last.players.length===5);
 h.ws.send(JSON.stringify({t:'host',gifts:7,mode:'custom',amounts:[1,2,3,4,5,6,7]})); await until(()=>h.last.host.giftCount===7);
 h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play'); console.log('phone host started 7 gifts, $'+h.last.host.total+' pot:', h.last.gifts.length===7&&h.last.host.total===28);
-const auto=ph=>ph.ws.on('message',()=>{const s=ph.last;if(s?.phase==='play'&&s.chooser===ph.hello.pid&&ph.b!==s.events.at(-1)?.id){ph.b=s.events.at(-1)?.id;const w=s.gifts.find(x=>!x.open);ph.ws.send(JSON.stringify({t:'unwrap',gift:w.id}))}});
+// humans unwrap; in the final swap (player 1) they swap for the priciest unlocked gift
+const auto=ph=>{const f=()=>{const s=ph.last;if(s?.phase==='play'&&s.chooser===ph.hello.pid&&ph.b!==s.events.at(-1)?.id){ph.b=s.events.at(-1)?.id;
+ if(s.finalSwap){ph.final=1;const t=s.gifts.filter(x=>x.open&&x.owner&&x.owner!==ph.hello.pid&&!x.locked).sort((a,b)=>b.value-a.value)[0];ph.ws.send(JSON.stringify(t?{t:'swap',gift:t.id}:{t:'keep'}))}
+ else{const w=s.gifts.find(x=>!x.open);ph.ws.send(JSON.stringify({t:'unwrap',gift:w.id}))}}};ph.ws.on('message',f);f()};
 auto(h);auto(g);
-await until(()=>h.last.phase==='end',60000); console.log('ended');
+await until(()=>h.last.phase==='end',60000); const fe=h.last.events.find(e=>e.type==='final');
+console.log('ended', fe?`final swap for ${h.last.players.find(p=>p.id===fe.pid).name}: ${h.last.events.filter(e=>e.type==='swap'||e.type==='keep').map(e=>e.type+(e.ticker?' '+e.myTicker+' for '+e.ticker:'')).join()}`:'(no final swap this time)', 'awards:', JSON.stringify(h.last.awards));
 h.ws.send(JSON.stringify({t:'again'})); await until(()=>h.last.phase==='lobby'); console.log('again ok, host kept:',h.last.hostPid===h.hello.pid, 'players',h.last.players.length, 'settings kept:', h.last.host.giftCount===7&&h.last.host.mode==='custom', 'leftover returned state reset:', !h.last.host.returned);
 process.exit(0);

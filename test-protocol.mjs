@@ -34,14 +34,18 @@ const play = (ph, steal) => {
     ph.busy = s.events.at(-1)?.id;
     const opts = s.gifts.filter(g => g.open && g.owner !== ph.hello.pid && !g.locked && g.id !== s.noStealBack);
     const wrapped = s.gifts.filter(g => !g.open);
-    if (steal && opts.length) ph.ws.send(JSON.stringify({ t: 'steal', gift: opts[0].id }));
+    if (s.finalSwap) ph.ws.send(JSON.stringify(steal && opts.length ? { t: 'swap', gift: opts[0].id } : { t: 'keep' }));
+    else if (steal && opts.length) ph.ws.send(JSON.stringify({ t: 'steal', gift: opts[0].id }));
     else ph.ws.send(JSON.stringify({ t: 'unwrap', gift: wrapped[0].id }));
   });
 };
 play(a, true); play(b, false);
+for (const ph of [a, b]) ph.ws.emit('message', '{}'); // act on the current state too (the first chooser may already be waiting)
 await until(() => tv.last?.phase === 'end', 60000);
 const s = tv.last;
 console.log('ended. holdings:', s.players.map(p => { const g = s.gifts.find(g => g.owner === p.id); return `${p.name}=${g?.ticker} $${g?.value}`; }).join(', '));
+const fin = s.events.filter(e => ['final', 'swap', 'keep'].includes(e.type)).map(e => e.type + ':' + s.players.find(p => p.id === e.pid).name);
+console.log('final swap:', fin.join(' ') || 'none (player 1 held a locked gift)', '| awards:', JSON.stringify(s.awards));
 console.log('unopened gifts back to host:', s.leftover, 'tickers only from picks:', s.gifts.filter(g => g.open).every(g => ['NVDA', 'AAPL'].includes(g.ticker)));
 if (s.leftover !== 2) throw new Error('leftover');
 console.log('events seen by tv:', tv.msgs.filter(m => m.t === 'state').length, 'errors to phones:', [...a.msgs, ...b.msgs].filter(m => m.t === 'error').map(m => m.err));
