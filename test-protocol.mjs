@@ -15,8 +15,18 @@ await until(() => a.hello && b.hello);
 tv.ws.send(JSON.stringify({ t: 'speed', ms: 300 }));
 tv.ws.send(JSON.stringify({ t: 'fillBots', n: 5 }));
 await until(() => tv.last?.players.length === 5);
+// host settings: legacy {perGift} still works, then 7 gifts, $70 split evenly, from 2 picked stocks
+tv.ws.send(JSON.stringify({ t: 'host', perGift: 12 }));
+await until(() => tv.last?.host.total === 60);
+console.log('legacy perGift: 5 gifts x $12 =', tv.last.host.total);
+tv.ws.send(JSON.stringify({ t: 'host', gifts: 7, mode: 'even', total: 70, stocks: ['NVDA', 'AAPL'] }));
+await until(() => tv.last?.host.giftCount === 7 && Array.isArray(tv.last.host.stocks));
+const hv = a.last.host;
+console.log(`players see: ${hv.giftCount} gifts, $${hv.total} pot, $${hv.each} each, from ${hv.stocks}, repeats ${hv.repeats}`);
+if (hv.total !== 70 || hv.each !== 10 || !hv.repeats) throw new Error('host settings not in state');
 tv.ws.send(JSON.stringify({ t: 'start' }));
 await until(() => tv.last?.phase === 'play');
+if (tv.last.gifts.length !== 7) throw new Error('gift count');
 // humans act when it is their turn: Leo always steals if possible, Maya unwraps
 const play = (ph, steal) => {
   ph.ws.on('message', () => {
@@ -31,7 +41,9 @@ const play = (ph, steal) => {
 play(a, true); play(b, false);
 await until(() => tv.last?.phase === 'end', 60000);
 const s = tv.last;
-console.log('ended. holdings:', s.players.map(p => p.name + '=' + s.gifts.find(g => g.owner === p.id)?.ticker).join(', '));
+console.log('ended. holdings:', s.players.map(p => { const g = s.gifts.find(g => g.owner === p.id); return `${p.name}=${g?.ticker} $${g?.value}`; }).join(', '));
+console.log('unopened gifts back to host:', s.leftover, 'tickers only from picks:', s.gifts.filter(g => g.open).every(g => ['NVDA', 'AAPL'].includes(g.ticker)));
+if (s.leftover !== 2) throw new Error('leftover');
 console.log('events seen by tv:', tv.msgs.filter(m => m.t === 'state').length, 'errors to phones:', [...a.msgs, ...b.msgs].filter(m => m.t === 'error').map(m => m.err));
 // late join must be rejected
 const late = await open(`role=phone&code=${code}&name=Late`); await until(() => late.msgs.length);

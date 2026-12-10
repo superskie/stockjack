@@ -9,9 +9,10 @@ const g=await open(`role=phone&code=${h.hello.code}&name=Leo`); await until(()=>
 g.ws.send(JSON.stringify({t:'start'})); await wait(200);
 console.log('non-host start rejected:', h.last.phase==='lobby');
 h.ws.send(JSON.stringify({t:'speed',ms:300})); h.ws.send(JSON.stringify({t:'fillBots',n:5})); await until(()=>h.last.players.length===5);
-h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play');
+h.ws.send(JSON.stringify({t:'host',gifts:7,mode:'custom',amounts:[1,2,3,4,5,6,7]})); await until(()=>h.last.host.giftCount===7);
+h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play'); console.log('phone host started 7 gifts, $'+h.last.host.total+' pot:', h.last.gifts.length===7&&h.last.host.total===28);
 const auto=ph=>ph.ws.on('message',()=>{const s=ph.last;if(s?.phase==='play'&&s.chooser===ph.hello.pid&&ph.b!==s.events.at(-1)?.id){ph.b=s.events.at(-1)?.id;const w=s.gifts.find(x=>!x.open);ph.ws.send(JSON.stringify({t:'unwrap',gift:w.id}))}});
 auto(h);auto(g);
 await until(()=>h.last.phase==='end',60000); console.log('ended');
-h.ws.send(JSON.stringify({t:'again'})); await until(()=>h.last.phase==='lobby'); console.log('again ok, host kept:',h.last.hostPid===h.hello.pid, 'players',h.last.players.length);
+h.ws.send(JSON.stringify({t:'again'})); await until(()=>h.last.phase==='lobby'); console.log('again ok, host kept:',h.last.hostPid===h.hello.pid, 'players',h.last.players.length, 'settings kept:', h.last.host.giftCount===7&&h.last.host.mode==='custom', 'leftover returned state reset:', !h.last.host.returned);
 process.exit(0);

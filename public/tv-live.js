@@ -299,7 +299,7 @@ function play(e, s) {
     if (pg) { pg.open = true; pg.popT = T; slotPos(pg, tv3); burst(tv3, g && g.wrap ? [g.wrap[0], g.wrap[1], '#fff3dc'] : ['#c8323e', '#f2b632']); }
     if (c) { c.fly = {from: (pg ? slotPos(pg, new THREE.Vector3()) : new THREE.Vector3(0, 1, -2)), t0: T + .15, dur: 1.35, rise: .5}; c.piv.position.copy(c.fly.from); c.revealUntil = T + 3.2; c.sc = .3; }
     hero = {pid: e.pid, until: T + HERO_S};
-    const st = g && g.ret != null ? `${esc(g.name)}, ${g.ret >= 0 ? 'up' : 'down'} ${Math.abs(g.ret)}% in 12 months. Demo data.` : '';
+    const st = g && g.ret != null ? `${usd(gv(s, g))} of ${esc(g.name)}, ${g.ret >= 0 ? 'up' : 'down'} ${Math.abs(g.ret)}% in 12 months. Demo data.` : '';
     showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} UNWRAPPED <em>${esc(e.ticker)}</em>`, st, 2.8);
   } else if (e.type === 'steal') {
     const c = coins.get(e.gift), V = beans.get(e.from), g = s.gifts.find(x => x.id === e.gift);
@@ -323,8 +323,71 @@ function play(e, s) {
 }
 let yoinkT = -9;
 
+/* ---------------- host settings: gifts, budget, stocks ---------------- */
+const CAT = [['NVDA', '#76b900'], ['AAPL', '#e3e6ee'], ['TSLA', '#ff4a5c'], ['GOOGL', '#4f8dff'], ['AMZN', '#ff9f1c'], ['META', '#2f7bff'], ['MSFT', '#00a4ef'], ['NFLX', '#e50914'], ['DIS', '#113ccf'], ['NKE', '#f5f5f5'], ['COIN', '#1652f0'], ['AMD', '#ed1c24']];
+const usd = v => '$' + (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2));
+const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+const hasB = s => !!(s && s.host && s.host.mode);
+const potOf = s => hasB(s) ? s.host.total : (s.host ? s.host.perGift : 10) * (s.phase === 'lobby' ? s.players.length : s.gifts.length);
+const giftsOf = s => hasB(s) ? s.host.giftCount : (s.phase === 'lobby' ? s.players.length : s.gifts.length);
+const gv = (s, g) => g && g.value != null ? g.value : (s.host ? s.host.perGift : 10);
+const range = s => !hasB(s) || s.host.min === s.host.max ? usd(hasB(s) ? s.host.min : s.host.perGift) : `${usd(s.host.min)} to ${usd(s.host.max)}`;
+function budgetErr(s) { const N = s.players.length, G = giftsOf(s); if (G < N) return `Add ${pl(N - G, 'more gift')} or remove players`; if (hasB(s) && s.host.min < 1) return 'Each gift needs at least $1. Raise the pot.'; if (hasB(s) && s.host.max > 500) return 'Each gift can be $500 max.'; return null; }
+const MIN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 12h14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>';
+const PLUS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>';
+const fmtIn = v => Number.isInteger(+v) ? String(+v) : (+v).toFixed(2);
+const drafts = {};
+function budgetHtml(s) {
+  const h = s.host, N = s.players.length, G = h.giftCount, auto = h.gifts == null, custom = h.mode === 'custom', pick = Array.isArray(h.stocks), extra = G - N;
+  const iv = (id, v) => drafts[id] != null ? drafts[id] : fmtIn(v);
+  const note = G < N ? `<div class="note warn">Add ${pl(N - G, 'more gift')} or remove players</div>` : auto ? '<div class="note">One gift per player. It follows the guest list.</div>' : extra > 0 ? `<div class="note">${pl(extra, 'extra gift')} ${extra === 1 ? 'goes' : 'go'} back to the host if nobody opens ${extra === 1 ? 'it' : 'them'}.</div>` : '';
+  const even = `<div class="pre">${[30, 60, 100].map(v => `<button class="ch${h.setTotal === v ? ' on' : ''}" data-b="total" data-v="${v}">$${v}</button>`).join('')}<label class="money">$<input id="btot" type="text" inputmode="decimal" autocomplete="off" value="${esc(iv('btot', h.total))}"></label></div>
+    <div class="each"><span>${h.min === h.max ? 'Each gift' : 'About'}</span><b>${G ? (h.min === h.max ? usd(h.min) : usd(h.each) + ' each') : '$0'}</b></div>`;
+  const cust = `<div class="pre"><span class="pk">FILL ALL</span>${[5, 10, 25, 50].map(v => `<button class="ch" data-b="fillall" data-v="${v}">$${v}</button>`).join('')}</div>
+    <div class="gl">${(h.amounts || []).slice(0, G).map((v, i) => `<div class="gr"><i>${i + 1}</i><label class="money">$<input id="bamt${i}" data-i="${i}" type="text" inputmode="decimal" autocomplete="off" value="${esc(iv('bamt' + i, v))}"></label></div>`).join('')}</div>
+    <div class="each"><span>Total pot</span><b>${usd(h.total)}</b></div>`;
+  const picked = pick ? h.stocks : [];
+  const grid = pick ? `<div class="sg">${CAT.map(([t, c]) => `<button class="sc${picked.includes(t) ? ' on' : ''}" data-b="stock" data-t="${t}"><div class="mc" style="--c:${c}"><b>${t}</b></div>${t}</button>`).join('')}</div>
+    <div class="note">${pl(picked.length, 'stock')} picked${h.repeats ? '. Some gifts will repeat.' : ''}</div>` : '<div class="note">Gifts are drawn from all 12 stocks.</div>';
+  return `<h3>Gifts and budget</h3><div class="bl">NUMBER OF GIFTS</div>
+    <div class="stepr"><button class="stp" data-b="gstep" data-d="-1"${G <= 3 ? ' disabled' : ''} aria-label="One gift less">${MIN_SVG}</button><div class="sv"><b>${G}</b><small>gifts</small></div><button class="stp" data-b="gstep" data-d="1"${G >= 12 ? ' disabled' : ''} aria-label="One gift more">${PLUS_SVG}</button><button class="ch${auto ? ' on' : ''}" data-b="gauto">Match players</button></div>${note}
+    <div class="bl">BUDGET</div><div class="seg"><button class="${custom ? '' : 'on'}" data-b="mode" data-m="even">Split evenly</button><button class="${custom ? 'on' : ''}" data-b="mode" data-m="custom">Set each gift</button></div>${custom ? cust : even}
+    <div class="bl">STOCKS</div><div class="seg"><button class="${pick ? '' : 'on'}" data-b="stocks" data-m="all">All stocks</button><button class="${pick ? 'on' : ''}" data-b="stocks" data-m="pick">Pick stocks</button></div>${grid}`;
+}
+let budgetKey = '';
+function renderBudget(s) {
+  const el = $('budget'); if (!el) return;
+  if (!hasB(s) || s.phase !== 'lobby') { el.style.visibility = hasB(s) ? '' : 'hidden'; return; }
+  el.style.visibility = '';
+  const html = budgetHtml(s); if (html === budgetKey) return;
+  const ae = document.activeElement, fid = ae && ae.tagName === 'INPUT' && el.contains(ae) ? ae.id : null, sel = fid ? [ae.selectionStart, ae.selectionEnd] : null;
+  el.innerHTML = html; budgetKey = html;
+  if (fid) { const i = document.getElementById(fid); if (i) { i.focus(); try { i.setSelectionRange(sel[0], sel[1]); } catch {} } }
+}
+$('budget').addEventListener('click', e => {
+  const b = e.target.closest('[data-b]'); if (!b || b.disabled || !S || !hasB(S)) return;
+  const h = S.host, a = b.dataset.b; let m = null;
+  if (a === 'gstep') m = {gifts: Math.max(3, Math.min(12, h.giftCount + (+b.dataset.d)))};
+  else if (a === 'gauto') m = {gifts: null};
+  else if (a === 'mode') { if (h.mode !== b.dataset.m) m = {mode: b.dataset.m}; }
+  else if (a === 'total') { m = {mode: 'even', total: +b.dataset.v}; delete drafts.btot; }
+  else if (a === 'fillall') { m = {amounts: Array(Math.max(h.giftCount, 3)).fill(+b.dataset.v)}; for (const k in drafts) if (k.startsWith('bamt')) delete drafts[k]; }
+  else if (a === 'stocks') { if (b.dataset.m === 'all') { if (Array.isArray(h.stocks)) m = {stocks: 'all'}; } else if (!Array.isArray(h.stocks)) m = {stocks: CAT.map(c => c[0])}; }
+  else if (a === 'stock') { const cur = Array.isArray(h.stocks) ? h.stocks.slice() : CAT.map(c => c[0]), t = b.dataset.t, nx = cur.includes(t) ? cur.filter(x => x !== t) : cur.concat(t); if (!nx.length) { connMsg('Pick at least 1 stock', 2); return; } m = {stocks: nx}; }
+  if (m) send({t: 'host', ...m});
+});
+$('budget').addEventListener('input', e => { if (e.target.id) drafts[e.target.id] = e.target.value; });
+$('budget').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } });
+$('budget').addEventListener('change', e => {
+  const id = e.target.id; if (!S || !hasB(S) || !id) return;
+  const v = parseFloat(String(e.target.value).replace(/[^0-9.]/g, '')); delete drafts[id];
+  if (!(v > 0)) { budgetKey = ''; renderBudget(S); return; }
+  if (id === 'btot') send({t: 'host', mode: 'even', total: v});
+  else { const a = S.host.amounts.slice(0, S.host.giftCount); a[+e.target.dataset.i] = v; send({t: 'host', amounts: a}); }
+});
+
 function hud(s) {
-  const N = s.players.length, per = s.host ? s.host.perGift : 10, code = s.code || '';
+  const N = s.players.length, per = s.host ? s.host.perGift : 10, code = s.code || '', G = giftsOf(s), pot = potOf(s);
   const url = `${location.origin}/j/${code}`;
   if (qrFor !== url) { qrFor = url; drawQR($('qrbig'), url); drawQR($('qr'), url); }
   $('lcode').textContent = code; $('lurl').textContent = `${location.host}/j/${code}`;
@@ -332,13 +395,15 @@ function hud(s) {
   document.querySelector('#join .k').textContent = s.phase === 'end' ? 'CLAIM ON YOUR PHONE' : 'PHONE DROPPED? REJOIN';
   if (s.phase === 'lobby') {
     $('lcnt').textContent = N === 0 ? 'Scan the QR to join. Grab the whole family.' : N < 3 ? `${N} in the room. Need ${3 - N} more to start.` : `${N} in the room. Ready when you are.`;
-    $('lpot').innerHTML = `<b>$${per}</b> per gift x ${N} player${N === 1 ? '' : 's'} = <b>$${per * N}</b> pot, testnet demo`;
-    $('bStart').disabled = N < 3; $('bFill').disabled = N >= 8; $('bAdd').disabled = N >= 12;
-    $('lhint').textContent = N < 3 ? 'Need at least 3 players to start' : 'Press Enter or tap Start when everyone is in';
+    const be = N >= 3 ? budgetErr(s) : null;
+    $('lpot').innerHTML = hasB(s) ? `<b>${pl(G, 'gift')}</b> for ${pl(N, 'player')}, <b>${usd(pot)}</b> pot, testnet demo` : `<b>$${per}</b> per gift x ${N} player${N === 1 ? '' : 's'} = <b>$${per * N}</b> pot, testnet demo`;
+    $('bStart').disabled = N < 3 || !!be; $('bFill').disabled = N >= 8; $('bAdd').disabled = N >= 12;
+    $('lhint').textContent = N < 3 ? 'Need at least 3 players to start' : be || 'Press Enter or tap Start when everyone is in';
   }
+  renderBudget(s);
   if (s.phase !== 'lobby') {
-    document.querySelector('#pot .big').textContent = '$' + per * N;
-    document.querySelector('#pot .l').innerHTML = `${N} gifts x $${per} of real stock<span>Testnet demo. Values lock at the Jan 4 open</span>`;
+    document.querySelector('#pot .big').textContent = usd(pot);
+    document.querySelector('#pot .l').innerHTML = `${pl(G, 'gift')}, ${range(s)} of real stock<span>Testnet demo. Values lock at the Jan 4 open</span>`;
   }
   if (s.phase === 'play') {
     const ch = s.chooser;
@@ -351,13 +416,15 @@ function hud(s) {
   if (s.phase === 'end') {
     const ch = s.host && s.host.chain, fp = $('fpot');
     if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const t = on ? (s.host.funded ? 'Pot funded on ' : 'Pot funding on ') + ch.name + ' ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && ch.fundUrl ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
+    const fl = $('fleft'), nl = s.leftover || 0, rt = s.host && s.host.returned;
+    if (fl) { const t = nl ? `${nl === 1 ? '1 unopened gift goes' : nl + ' unopened gifts go'} back to the host${rt && rt.status === 'done' ? '. Returned on chain' : ''}` : ''; if (fl.dataset.t !== t) { fl.dataset.t = t; fl.textContent = t; fl.style.display = t ? '' : 'none'; } }
     const key = JSON.stringify(s.gifts.map(g => [g.owner, g.ticker]));
     if (key !== finKey) {
       finKey = key;
       const rows = (s.order && s.order.length ? s.order : s.players.map(p => p.id)).map(pid => {
         const p = s.players.find(x => x.id === pid); if (!p) return '';
         const g = s.gifts.find(x => x.owner === pid);
-        return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span><span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
+        return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span>${g ? `<span class="vl">${usd(gv(s, g))}</span>` : ''}<span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
       }).join('');
       $('flst').innerHTML = rows; $('flst').style.gridTemplateColumns = N <= 4 ? '1fr' : N <= 8 ? '1fr 1fr' : '1fr 1fr 1fr'; $('fin').classList.toggle('wide', N > 8);
     }
@@ -465,7 +532,7 @@ function render() {
   });
   coins.forEach(c => {
     const g = c.g; let html;
-    if (c.revealUntil > T || c.hot) html = `<div class="col"><div class="hot d">${esc(g.ticker)}${mv(g.ret)}</div>${c.hot ? '<span class="left1">1 STEAL LEFT</span>' : g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
+    if (c.revealUntil > T || c.hot) html = `<div class="col"><div class="hot d">${esc(g.ticker)}<span class="vl">${usd(gv(S, g))}</span>${mv(g.ret)}</div>${c.hot ? '<span class="left1">1 STEAL LEFT</span>' : g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
     else html = `<div class="col"><div class="pct ${g.ret >= 0 ? 'up' : 'dn'}"><i class="tri ${g.ret >= 0 ? 'up' : 'dn'}"></i>${Math.abs(g.ret)}%</div>${g.locked && S && S.phase === 'play' ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
     setTag(c.tag, c.sc > .2 ? html : '', tv.copy(c.piv.position).setY(c.piv.position.y + .52 * c.sc + .08));
   });
@@ -515,7 +582,7 @@ let fast = false; const spd = $('spd');
 spd.onclick = () => { fast = !fast; spd.classList.toggle('fast', fast); spd.textContent = fast ? 'Bots: fast (demo)' : 'Bots: normal speed'; send({t: 'speed', ms: fast ? 700 : 2600}); };
 addEventListener('keydown', e => {
   if (e.key !== 'Enter' || !S) return;
-  if (S.phase === 'lobby' && S.players.length >= 3) { e.preventDefault(); send({t: 'start'}); }
+  if (S.phase === 'lobby' && S.players.length >= 3 && !budgetErr(S) && !(e.target && e.target.tagName === 'INPUT')) { e.preventDefault(); send({t: 'start'}); }
 });
 
 /* ---------------- local demo (no server): same rules, played by bots ---------------- */
