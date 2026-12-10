@@ -316,7 +316,7 @@ button[disabled]{pointer-events:none}
 .seg button.on{color:#fff6e4;background:var(--fzl),var(--fzd),var(--plum);outline:1.5px dashed var(--gold);outline-offset:-4px;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 0 1px 1px #32143c,0 3px 0 #32143c}
 .presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
 .presets .chip{min-height:46px;padding:6px 13px;font-size:16px}
-.presets .chip:not(.on){background:var(--fzl),var(--fzd),var(--honey);color:var(--ink);outline-color:#fff3cf;box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 0 1px 1px #b9792a,0 4px 0 #b06f1c}
+.presets .chip:not(.on),.stepr .chip:not(.on){background:var(--fzl),var(--fzd),var(--honey);color:var(--ink);outline-color:#fff3cf;box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 0 1px 1px #b9792a,0 4px 0 #b06f1c}
 .presets .pk{font-size:12.5px;font-weight:900;color:var(--muted);margin-right:2px}
 .money{display:flex;align-items:center;gap:2px;height:48px;padding:0 10px 0 12px;border-radius:13px 15px 12px 14px;background:var(--fzd),#fbf3e0;box-shadow:inset 0 2px 4px rgba(40,8,50,.22),0 0 1px 1px #d9c59c;outline:2px dashed #d3b98f;outline-offset:-5px;font-family:var(--ff);font-weight:700;font-size:20px;color:var(--aub)}
 .money:focus-within{outline-color:var(--red)}
@@ -436,10 +436,10 @@ function scrLobby(s,me){
  <div class="stage sm"><div class="rays"></div><div class="center-bean">${bean(me,118)}</div></div>
  <div class="pill pine">${hp?`${esc(hp.name)} is hosting from their phone`:'Find your bean on the TV'}</div>
  <div class="crowd stk"><h3>${plural(ps.length,'player')} joined</h3>${ps.map(p=>`<div class="pp${p.id===me.id?' me':''}">${bean(p,40)}<span>${p.id===me.id?'You':esc(p.name)}</span></div>`).join('')}</div>
- ${emoteBar()}
- <button class="linkish sm" data-act="leave">Leave room</button>
  <div class="pot"><b>${GIFT_SVG(26)}${plural(giftsOf(s),'gift')}, ${shortMoney(potOf(s))} pot</b></div>
  ${hasBudget(s)?`<div class="gfrom">${stockLine(s)}</div>`:''}
+ ${emoteBar()}
+ <button class="linkish sm" data-act="leave">Leave room</button>
  <div class="foot">Real stock, paid by the host. Amounts stay secret until unwrapped.<br>Testnet demo. 12-month moves are demo data.</div>`}
 
 /* ================= phone-hosted game (no TV) ================= */
