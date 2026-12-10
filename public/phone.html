@@ -388,6 +388,7 @@ function scrLobby(s,me){
  <div class="pill pine">${hp?`${esc(hp.name)} is hosting from their phone`:'Find your bean on the TV'}</div>
  <div class="crowd stk"><h3>${plural(ps.length,'player')} joined</h3>${ps.map(p=>`<div class="pp${p.id===me.id?' me':''}">${bean(p,40)}<span>${p.id===me.id?'You':esc(p.name)}</span></div>`).join('')}</div>
  ${emoteBar()}
+ <button class="linkish sm" data-act="leave">Leave room</button>
  <div class="foot">Every gift is ${money(s.host.perGift)} of real stock, paid by the host.<br>Testnet demo. 12-month moves are demo data.</div>`}
 
 /* ================= phone-hosted game (no TV) ================= */
@@ -440,6 +441,7 @@ function scrHostLobby(s,me){
  <button class="btn" data-act="start"${N<3||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':`${plural(N,'player')}, ${plural(N,'gift')}`}</small></span></button>
  ${N<3?`<div class="hint">Need ${3-N} more to start. Share the invite or add a bot.</div>`:''}
  <div class="tvlink">Got a TV? Open this on it to show the same room:<br><a href="/?tv=${esc(s.code)}" target="_blank" rel="noopener">${esc(location.host)}/?tv=${esc(s.code)}</a></div>
+ <button class="linkish sm" data-act="leave">Close room</button>
  <div class="foot">Testnet demo. 12-month moves are demo data.</div>`}
 
 function finale(s,me){
@@ -519,6 +521,7 @@ function scrEnd(s,me,g){
   <div class="row"${potLink(s)?'':' style="border:none"'}><span>Fee</span><span>$0.00 paid by host</span></div>${potLink(s)?`<div class="row potl" style="border:none"><span>Pot</span><span>${potLink(s)}</span></div>`:''}</div>
  ${action}
  ${tail}
+ <a class="linkish" href="/">Back to menu</a>
  <div class="foot">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days. Fees paid by host.<br>Testnet demo. 12-month moves are demo data.</div>`}
 
 /* ===== real claim (chain mode): server relays a gasless claim from the escrow ===== */
@@ -625,6 +628,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
  else if(['kick','addBot','fill','start','again'].includes(act)){if(!amHost())return;
   const msg=act==='kick'?{t:'kick',pid:b.dataset.pid}:act==='fill'?{t:'fillBots',n:+b.dataset.n||6}:{t:act};
   if(send(msg)&&(act==='start'||act==='again')){hostBusy=true;lastHtml='';render()}}
+ else if(act==='leave'){if(amHost()&&!confirm('Close this room for everyone?'))return;send({t:'leave'});fatal=true;try{LS.set('sj_pid_'+CODE,'')}catch(x){}setTimeout(()=>{try{ws&&ws.close()}catch(x){}location.href='/'},150)}
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
  else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}

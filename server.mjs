@@ -29,6 +29,7 @@ function viewOf(room) {
   return v;
 }
 function broadcast(entry) {
+  if (entry.closed) return;
   store.save(entry.room); // debounced, every state change
   const v = JSON.stringify({ t: 'state', s: viewOf(entry.room) });
   for (const ws of entry.socks) if (ws.readyState === 1) ws.send(v);
@@ -137,6 +138,12 @@ wss.on('connection', (ws, req) => {
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
+      else if (m.t === 'leave' && pid === room.hostPid && room.phase === 'lobby') {
+        // host closes the room from the lobby: tell everyone, drop it
+        for (const s of entry.socks) if (s !== ws) { try { s.send(JSON.stringify({ t: 'error', err: 'The host closed this room', fatal: true })); s.close(); } catch {} }
+        entry.closed = true; rooms.delete(room.code); store.remove(room.code); try { ws.close(); } catch {}
+        return;
+      }
       else if (m.t === 'leave') { G.removePlayer(room, pid); }
     }
     if (r && r.err) send({ t: 'error', err: r.err });
