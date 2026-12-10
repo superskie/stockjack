@@ -4,8 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#3a1a45">
-<title>Stockjack · White Elephant with real stocks</title>
-<meta name="description" content="White Elephant with real stocks. The host funds one pot, everyone unwraps or steals.">
+<title>Stockjack · White Elephant, but the gifts are stocks</title>
+<meta name="description" content="White Elephant with stock tokens on Base. The host funds one pot, everyone unwraps or steals, the golden gift starts a family feud.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Stockjack">
+<meta property="og:title" content="Stockjack · White Elephant, but the gifts are stocks">
+<meta property="og:description" content="Scan a QR, unwrap or steal mystery stock gifts, and everyone walks home a stockholder. Testnet: mock stock tokens on Base Sepolia.">
+<meta property="og:image" content="/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Felt diorama of Stockjack: stitched title, gift coins and bean players around a tree">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Stockjack · White Elephant, but the gifts are stocks">
+<meta name="twitter:description" content="Unwrap or steal mystery stock gifts with the whole room. Testnet: mock stock tokens on Base Sepolia.">
+<meta name="twitter:image" content="/og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@600;700&family=Nunito:wght@700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="felt.css">
@@ -85,7 +97,7 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
 <svg width="0" height="0" style="position:absolute"><filter id="fuzz" x="-8%" y="-8%" width="116%" height="116%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="3" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="2.4" xChannelSelector="R" yChannelSelector="G" result="d"/><feColorMatrix in="n" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 -.22" result="w"/><feComposite in="w" in2="d" operator="in" result="wf"/><feMerge><feMergeNode in="d"/><feMergeNode in="wf"/></feMerge></filter></svg>
 <main>
  <h1 class="title" aria-label="STOCKJACK"></h1>
- <div class="tag">White Elephant with real stocks.</div>
+ <div class="tag">White Elephant, but the gifts are stocks.</div>
  <div class="tag2">The host funds one pot. Everyone unwraps or steals.<br>Hold a gift at the end, keep the stock.</div>
  <div class="beans" id="beans" aria-hidden="true"></div>
  <div class="actions">
@@ -111,7 +123,7 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
   <li><span><b>Unwrap or steal</b>On your turn, open a mystery gift or yoink one somebody else opened. 3 steals and a gift locks.</span></li>
   <li><span><b>Claim your stock</b>When everyone holds a gift, claim yours. Fees are paid by the host.</span></li>
  </ol>
- <div class="fine">Final values lock at the Jan 4 market open. Unclaimed gifts return to the host after 14 days.</div>
+ <div class="fine">Testnet: mock stock tokens on Base Sepolia. Unclaimed gifts return to the host after 14 days.</div>
  <button class="btn small" type="button" id="closeh"><span><b>GOT IT</b></span></button>
 </div>
 <script>

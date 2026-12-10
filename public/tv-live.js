@@ -494,7 +494,6 @@ function awardsHtml(s) {
   if (a.best) out.push(`<div class="aw stk">${TROPHY}<div class="at"><small>BEST GIFT</small><b>${esc(nameOf(a.best.pid))}</b><i>${esc(a.best.ticker)} ${usd(a.best.value)}</i></div>${mc(G(a.best.gift))}</div>`);
   if (a.mostStolen) out.push(`<div class="aw r stk">${FLAME}<div class="at"><small>MOST STOLEN</small><b>${esc(a.mostStolen.ticker)}</b><i>stolen ${a.mostStolen.steals === 1 ? 'once' : a.mostStolen.steals + ' times'}</i></div>${mc(G(a.mostStolen.gift))}</div>`);
   if (a.thief) out.push(`<div class="aw r stk">${HAND_SVG.replace(/46/g, '32')}<div class="at"><small>BIGGEST THIEF</small><b>${esc(nameOf(a.thief.pid))}</b><i>${pl(a.thief.steals, 'steal')}</i></div></div>`);
-  $('fawd').style.gridTemplateColumns = `repeat(${Math.max(1, out.length)},minmax(0,1fr))`;
   return out.join('');
 }
 
