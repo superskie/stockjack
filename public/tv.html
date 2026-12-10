@@ -237,7 +237,12 @@ body.dbg #spd{top:64px}
 </style>
 <script src="/vendor/qrcode/qrcode.js"></script>
 <script src="sfx.js"></script>
+<script src="fund.js"></script>
 <script type="importmap">{"imports":{"three":"/vendor/three/three.module.js","three/addons/":"/vendor/three/addons/"}}</script>
+<style>
+/* read-only viewer TV (no host secret): board only, no host controls */
+body.viewer #hostc .row,body.viewer #lhint,body.viewer #budget,body.viewer #bAgain,body.viewer #spd{display:none!important}
+</style>
 </head>
 <body>
 <canvas id="c"></canvas>

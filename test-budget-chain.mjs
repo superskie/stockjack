@@ -50,6 +50,8 @@ await until(() => mom.last.host.giftCount === 6 && mom.last.host.mode === 'custo
 const h0 = leo.last.host;
 check(h0.total === 100 && JSON.stringify(h0.amounts) === JSON.stringify(AMOUNTS) && JSON.stringify(h0.stocks) === JSON.stringify(PICK) && h0.repeats === true, `players see 6 gifts, $${h0.total} pot, from ${h0.stocks}, repeats ${h0.repeats}`);
 send(mom, { t: 'start' });
+await until(() => mom.last.host.chain?.status === 'awaiting', 20000, 'awaiting');
+send(mom, { t: 'fundSponsor' }); // sponsored demo pot, test-host-fund covers the host wallet path
 await until(() => mom.last.phase === 'play', 10000, 'play');
 check(mom.last.gifts.length === 6 && mom.last.gifts.every(g => !g.open && g.value == null), '6 wrapped gifts, values hidden');
 const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.hello.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; send(ph, { t: 'unwrap', gift: s.gifts.find(x => !x.open).id }); } });
@@ -71,13 +73,13 @@ const usd = gifts.map(g => { const t = byAddr[g.token.toLowerCase()]; return t &
 check(gifts.length === 6, 'escrow holds 6 gifts');
 check(gifts.every(g => PICK.includes(byAddr[g.token.toLowerCase()])), 'every gift token is one of ' + PICK.join(', ') + ': ' + gifts.map(g => byAddr[g.token.toLowerCase()]).join(', '));
 check(JSON.stringify(usd.map(Math.round).sort((a, b) => a - b)) === JSON.stringify(AMOUNTS.slice().sort((a, b) => a - b)), 'gift USD on chain (amount x router price): ' + usd.map(v => v.toFixed(2)).join(', '));
-check(s.gifts.filter(g => g.open).every(g => byAddr[gifts[g.id].token.toLowerCase()] === g.ticker && gifts[g.id].amount === BigInt(g.value * 1e6) * 10n ** 18n / price[g.ticker]), 'opened gifts match chain token + amount by index');
+check(s.gifts.filter(g => g.open).every(g => byAddr[gifts[g.escrowIdx].token.toLowerCase()] === g.ticker && gifts[g.escrowIdx].amount === BigInt(g.value * 1e6) * 10n ** 18n / price[g.ticker]), 'opened gifts match chain token + amount at their secret escrow index (revealed after the end): ' + s.gifts.map(g => g.id + '->' + g.escrowIdx).join(' '));
 const pot = await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'getPot', args: [potId] });
 check(pot.total === 100_000_000n, `pot total pulled ${Number(pot.total) / 1e6} USDC = sum(amounts)`);
 
 // Leo claims: balance equals his gift's amount at the router price
 const lg = s.gifts.find(g => g.owner === leo.hello.pid), to = privateKeyToAccount(generatePrivateKey()).address;
-const rc = await post({ code, pid: leo.hello.pid, address: to });
+const rc = await post({ code, pid: leo.hello.pid, key: leo.hello.key, address: to });
 const want = BigInt(Math.round(lg.value * 1e6)) * 10n ** 18n / price[lg.ticker];
 const bal = await pub.readContract({ address: dep.stocks[lg.ticker].address, abi: ABI, functionName: 'balanceOf', args: [to] });
 check(rc.ok && bal === want, `Leo claimed $${lg.value} of ${lg.ticker}: ${bal} == ${want} (tx ${rc.ok ? X(rc.tx) : rc.err})`);
@@ -85,7 +87,7 @@ check(rc.ok && bal === want, `Leo claimed $${lg.value} of ${lg.ticker}: ${bal} =
 // leftovers back to the host
 await until(() => mom.last.host.returned?.status === 'done', 120000, 'leftovers returned');
 const ret = mom.last.host.returned;
-const left = s.gifts.filter(g => !g.open).map(g => g.id);
+const left = s.gifts.filter(g => !g.open).map(g => g.escrowIdx);
 const after = await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'getGifts', args: [potId] });
 check(left.every(i => after[i].claimed), `unopened gifts ${left} claimed on chain`);
 let toHost = 0;
@@ -96,7 +98,7 @@ for (const x of ret.gifts) {
   console.log(`  gift ${x.gift} (${x.symbol}, ${x.amount}) -> host ${ret.to}: ${X(x.tx)}`);
 }
 check(toHost === 2, `2 leftover gifts returned to the host ${dep.relayer} (GiftClaimed to host)`);
-const late = await post({ code, pid: sam.hello.pid, address: to });
+const late = await post({ code, pid: sam.hello.pid, key: sam.hello.key, address: to });
 check(late.ok, 'Sam can still claim his own gift: ' + (late.tx ? X(late.tx) : late.err));
 fs.writeFileSync(process.env.OUT || 'test-budget-chain.last.json', JSON.stringify({ chainId: CHAIN_ID, code, potId: Number(potId), escrow: dep.escrow, fundTx, claimTx: rc.tx, samTx: late.tx, returned: ret, gifts: gifts.map((g, i) => ({ i, ticker: byAddr[g.token.toLowerCase()], usd: usd[i] })) }, null, 2));
 console.log(fails ? `${fails} FAILED` : 'ALL PASS');

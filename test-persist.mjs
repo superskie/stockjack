@@ -37,7 +37,7 @@ const balOf = (ticker, who) => pub.readContract({ address: dep.stocks[ticker].ad
 // server process control
 let srv, srvLog = '';
 async function startServer(env = {}) {
-  srv = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(new URL(import.meta.url).pathname), env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, CHAIN_ID: String(CHAIN_ID), RPC_URL: RPC, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(new URL(import.meta.url).pathname), env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, CHAIN_ID: String(CHAIN_ID), RPC_URL: RPC, SPONSOR_PER_HOUR: '100', SPONSOR_PER_IP_HOUR: '100', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const mark = srvLog.length;
   srv.stdout.on('data', d => { srvLog += d; }); srv.stderr.on('data', d => { srvLog += d; });
   await until(() => srvLog.slice(mark).includes('Stockjack on'), 20000, 'server boot');
@@ -46,18 +46,21 @@ async function startServer(env = {}) {
 async function crash() { const p = srv; p.kill('SIGKILL'); await new Promise(r => p.once('exit', r)); srvLog += '\n--- kill -9 ---\n'; }
 
 const open = q => new Promise((res, rej) => { const ws = new WebSocket(WS + '?' + q); const st = { ws, msgs: [] }; ws.on('message', d => { const m = JSON.parse(d); st.msgs.push(m); if (m.t === 'state') st.last = m.s; if (m.t === 'hello') st.hello = m; }); ws.on('open', () => res(st)); ws.on('error', rej); });
-const post = body => fetch(BASE + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }).then(async r => ({ status: r.status, ...(await r.json()) }));
+const post = body => fetch(BASE + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ key: keys[body.pid], ...body }) }).then(async r => ({ status: r.status, ...(await r.json()) }));
 const auto = ph => ph.ws.on('message', () => { const s = ph.last; if (s?.phase === 'play' && s.chooser === ph.pid && ph.b !== s.events.at(-1)?.id) { ph.b = s.events.at(-1)?.id; ph.ws.send(JSON.stringify({ t: 'unwrap', gift: s.gifts.find(x => !x.open).id })); } });
 async function newGame(names, { humansPlay = true, bots = 5 } = {}) {
   const tv = await open('role=tv'); await until(() => tv.hello);
   const code = tv.hello.code, phones = {};
-  for (const n of names) { const ph = await open(`role=phone&code=${code}&name=${n}`); await until(() => ph.hello); ph.pid = ph.hello.pid; phones[n] = ph; if (humansPlay) auto(ph); }
+  for (const n of names) { const ph = await open(`role=phone&code=${code}&name=${n}`); await until(() => ph.hello); ph.pid = ph.hello.pid; ph.key = ph.hello.key; keys[ph.pid] = ph.key; phones[n] = ph; if (humansPlay) auto(ph); }
   tv.ws.send(JSON.stringify({ t: 'speed', ms: 300 })); tv.ws.send(JSON.stringify({ t: 'fillBots', n: bots }));
   await until(() => tv.last?.players.length === bots, 10000, 'bots');
   return { tv, code, phones };
 }
+const keys = {}; // pid -> player secret (claims and reconnects need it)
+// start = plan + fund step: the TV host takes the sponsored demo pot (test-host-fund covers host wallets)
+async function start(tv) { tv.ws.send(JSON.stringify({ t: 'start' })); await until(() => tv.last?.host.chain?.status === 'awaiting', 20000, 'awaiting'); tv.ws.send(JSON.stringify({ t: 'fundSponsor' })); }
 const closeAll = g => { g.tv.ws.close(); for (const p of Object.values(g.phones)) p.ws.close(); };
-const reconnect = async (code, pid) => { const ph = await open(`role=phone&code=${code}&pid=${pid}`); ph.pid = pid; await until(() => ph.hello || ph.msgs.some(m => m.t === 'error'), 10000, 'reconnect'); return ph; };
+const reconnect = async (code, pid) => { const ph = await open(`role=phone&code=${code}&pid=${pid}&key=${encodeURIComponent(keys[pid] || '')}`); ph.pid = pid; await until(() => ph.hello || ph.msgs.some(m => m.t === 'error'), 10000, 'reconnect'); return ph; };
 
 try {
   await rpc('evm_setAutomine', [true]);
@@ -66,7 +69,7 @@ try {
   // ---------- A: ended game survives a crash ----------
   console.log('\n# A: ended game, crash, restart, reconnect with pid, claim');
   const A = await newGame(['Leo', 'Sam', 'Maya']);
-  A.tv.ws.send(JSON.stringify({ t: 'start' }));
+  await start(A.tv);
   await until(() => A.tv.last?.phase === 'end', 90000, 'A end');
   await until(() => A.tv.last?.host.funded, 60000, 'A funded');
   const potA = A.tv.last.host.chain.potId, gifts = A.tv.last.gifts;
@@ -112,7 +115,7 @@ try {
   check(await balOf(samGift.ticker, toB) > 0n, `on-chain balance of ${toB} > 0`);
   const rB = await post({ code: A.code, pid: samPid, address: fresh() });
   check(rB.status === 409 && rB.err === 'Already claimed', 'claim again after restart rejected: ' + rB.err);
-  const ev = await pub.getLogs({ address: dep.escrow, event: GiftClaimed, args: { potId: BigInt(potA), giftIdx: BigInt(samGift.id) }, fromBlock: 0n });
+  const ev = await pub.getLogs({ address: dep.escrow, event: GiftClaimed, args: { potId: BigInt(potA), giftIdx: BigInt(samGift.escrowIdx ?? samGift.id) }, fromBlock: 0n });
   check(ev.length === 1, `exactly one GiftClaimed for Sam's gift (${ev.length})`);
 
   // ---------- C: idle GC from memory, claim from disk ----------
@@ -133,7 +136,7 @@ try {
   const D = await newGame(['Ana', 'Bo', 'Cy'], { humansPlay: false });
   const potsD0 = await pots();
   await rpc('evm_setAutomine', [false]);
-  D.tv.ws.send(JSON.stringify({ t: 'start' }));
+  await start(D.tv);
   await until(() => roomFile(D.code)?._fund?.tx && D.tv.last?.phase === 'play', 15000, 'D openPot sent');
   await until(() => D.tv.last.gifts.some(g => g.open), 45000, 'D some moves');
   await wait(700);
@@ -163,7 +166,7 @@ try {
   const E = await newGame([], { bots: 4 });
   const potsE0 = await pots();
   await rpc('evm_setAutomine', [false]);
-  E.tv.ws.send(JSON.stringify({ t: 'start' }));
+  await start(E.tv);
   await until(() => roomFile(E.code)?._fund?.tx, 15000, 'E sent');
   closeAll(E); await crash();
   const fE = path.join(DATA, 'rooms', E.code + '.json'), jE = JSON.parse(fs.readFileSync(fE, 'utf8'));
@@ -181,7 +184,7 @@ try {
   const F = await newGame([], { bots: 3 });
   const potsF0 = await pots();
   await rpc('evm_setAutomine', [false]);
-  F.tv.ws.send(JSON.stringify({ t: 'start' }));
+  await start(F.tv);
   await until(() => roomFile(F.code)?._fund?.tx, 15000, 'F sent');
   const fF = roomFile(F.code)._fund;
   closeAll(F); await crash();

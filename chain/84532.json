@@ -4,7 +4,7 @@
   "explorer": "https://sepolia.basescan.org",
   "usdc": "0xc7027c57132f54ca708590e73b8104b3ea227c0c",
   "router": "0x821a9f2c9a2a5b5f6afde81621f94dc2b8b5d924",
-  "escrow": "0x2ecd38527510975b3b4d3c3ae59d35d64473f1dd",
+  "escrow": "0x03f842507ac7daefdcc0c37a0325e6c106245e1f",
   "oracle": "0x6b6006946aB90A391f8185a671c868ac33eA8084",
   "relayer": "0x6b6006946aB90A391f8185a671c868ac33eA8084",
   "stocks": {
@@ -84,14 +84,22 @@
   "deployBlock": 69696762,
   "deployedAt": "2026-12-10T00:07:01.195Z",
   "note": "Testnet mocks. tSTOCK tokens are not Coinbase tokenized stocks and have no value.",
-  "escrowDeployBlock": 69755873,
-  "escrowDeployedAt": "2026-12-10T03:24:03.390Z",
+  "escrowDeployBlock": 69793653,
+  "escrowDeployedAt": "2026-12-10T05:29:59.456Z",
   "legacyEscrows": [
     {
       "address": "0xdbcf74be9ee2eb9fd2cd8451cbe87073073410f3",
       "deployBlock": 69696762,
       "deployedAt": "2026-12-10T00:07:01.195Z",
       "openPot": "perGift"
+    },
+    {
+      "address": "0x2ecd38527510975b3b4d3c3ae59d35d64473f1dd",
+      "deployBlock": 69755873,
+      "deployedAt": "2026-12-10T03:24:03.390Z",
+      "version": 2,
+      "openPot": "perGift"
     }
-  ]
+  ],
+  "escrowVersion": 3
 }

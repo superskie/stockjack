@@ -29,6 +29,8 @@ const art = (file, name) => { const j = JSON.parse(fs.readFileSync(path.join(HER
 // Demo USD prices (testnet only, plausible not live).
 const PRICES = { NVDA: 180, AAPL: 250, TSLA: 400, GOOGL: 300, AMZN: 230, META: 650, MSFT: 480, NFLX: 95, COIN: 270, AMD: 210, DIS: 112, NKE: 65 };
 const LONG = { NVDA: 'NVIDIA' };
+// v3: openPot(room, stocks, amounts, minOut) + checked transfers + oracle-signed host cancel
+const ESCROW_VERSION = 3;
 
 let nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
 const wait = h => pub.waitForTransactionReceipt({ hash: h, timeout: 120_000 }).then(r => { if (r.status !== 'success') throw new Error('tx failed ' + h); return r; });
@@ -49,9 +51,9 @@ if (process.env.ESCROW_ONLY) {
   const { abi } = art('TestStockRouter.sol', 'TestStockRouter');
   for (const [t, s] of Object.entries(cur.stocks)) { const p = await pub.readContract({ address: cur.router, abi, functionName: 'priceOf', args: [s.address] }); if (p === 0n) throw new Error('router has no price for ' + t); }
   const escrow = await deploy('StockjackEscrow.sol', 'StockjackEscrow', [account.address, cur.usdc, cur.router, account.address]);
-  const legacy = [...(cur.legacyEscrows || []), { address: cur.escrow, deployBlock: cur.deployBlock, deployedAt: cur.deployedAt, openPot: 'perGift' }];
+  const legacy = [...(cur.legacyEscrows || []), { address: cur.escrow, deployBlock: cur.escrowDeployBlock || cur.deployBlock, deployedAt: cur.escrowDeployedAt || cur.deployedAt, version: cur.escrowVersion || 2, openPot: (cur.escrowVersion || 2) >= 3 ? 'minOut' : 'perGift' }];
   const block = await pub.getBlockNumber();
-  const out = { ...cur, escrow, escrowDeployBlock: Number(block), escrowDeployedAt: new Date().toISOString(), legacyEscrows: legacy };
+  const out = { ...cur, escrow, escrowVersion: ESCROW_VERSION, escrowDeployBlock: Number(block), escrowDeployedAt: new Date().toISOString(), legacyEscrows: legacy };
   fs.writeFileSync(f, JSON.stringify(out, null, 2) + '\n');
   console.log('wrote chain/' + chainId + '.json escrow', escrow, '(legacy', legacy.map(l => l.address).join(', ') + ')');
   process.exit(0);
@@ -74,7 +76,7 @@ for (const [t, s] of Object.entries(stocks)) {
 for (const h of pending) await wait(h);
 const block = await pub.getBlockNumber();
 const out = { chainId, name: chainId === 84532 ? 'Base Sepolia' : chainId === 8453 ? 'Base' : 'Local testnet',
-  explorer: chainId === 84532 ? 'https://sepolia.basescan.org' : null, usdc, router, escrow, oracle: account.address, relayer: account.address,
+  explorer: chainId === 84532 ? 'https://sepolia.basescan.org' : null, usdc, router, escrow, escrowVersion: ESCROW_VERSION, oracle: account.address, relayer: account.address,
   stocks, deployBlock: Number(block), deployedAt: new Date().toISOString(), note: 'Testnet mocks. tSTOCK tokens are not Coinbase tokenized stocks and have no value.' };
 fs.writeFileSync(path.join(dir, chainId + '.json'), JSON.stringify(out, null, 2) + '\n');
 console.log('wrote chain/' + chainId + '.json escrow', escrow);

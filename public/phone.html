@@ -410,6 +410,7 @@ button[disabled]{pointer-events:none}
 <div id="fx"></div>
 <div class="wrap" id="app"></div>
 <script src="sfx.js"></script>
+<script src="fund.js"></script>
 <script>
 'use strict';
 SFX.init('phone');
@@ -713,7 +714,9 @@ function scrEnd(s,me,g){
 const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
 const shortH=h=>h?h.slice(0,6)+'...'+h.slice(-4):'';
 const fmtAmt=a=>{const n=+a;return n>=1?n.toFixed(3).replace(/\.?0+$/,''):n.toPrecision(3)};
-function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)return '';const t=s.host.funded?`Funded on ${esc(c.name)}`:`Funding on ${esc(c.name)}`;return c.fundUrl?`<a href="${esc(c.fundUrl)}" target="_blank" rel="noopener">${t}</a>`:t}
+function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)return '';const t=(s.host.funded?'Funded':'Funding')+' by '+fundedBy(c);return c.fundUrl?`<a href="${esc(c.fundUrl)}" target="_blank" rel="noopener">${t}</a>`:t}
+/* who paid for the pot: the host's own wallet, or Stockjack's testnet sponsor */
+function fundedBy(c){return c.fundedBy==='host'&&c.hostAddr?esc(shortH(c.hostAddr)):c.fundedBy==='sponsor'?'Stockjack (testnet sponsor)':esc(c.name)}
 function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
  if(cl&&cl.status==='done')return `<div class="claimed stk">${CHECK} Claimed on ${net}</div>
   <div class="rcpt stk"><b>${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
@@ -731,7 +734,7 @@ async function passkeyClaim(){let accs;
  const a=accs&&accs[0];if(!a){toast('No account came back. Try again.');return}
  return chainClaim(a)}
 async function chainClaim(address){if(claiming)return;claiming=true;lastHtml='';render();
- try{const r=await fetch('/api/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:CODE,pid,address})});const j=await r.json().catch(()=>({}));
+ try{const r=await fetch('/api/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:CODE,pid,key:LS.get('sj_key_'+CODE)||'',address})});const j=await r.json().catch(()=>({}));
   if(j.ok){myClaim={status:'done',to:j.to,tx:j.tx,url:j.url,symbol:j.symbol,amount:j.amount};buzz([60,40,120])}
   else if(j.claim&&j.claim.status==='done')myClaim=j.claim;
   else toast(j.err||'Claim failed. Try again.')}
@@ -781,7 +784,7 @@ function onState(s){
  }
  lastEv=Math.max(lastEv,...s.events.map(e=>e.id),0);
  if(s.phase==='play'&&s.chooser===pid&&(!prev||prev.chooser!==pid||prev.finalSwap!==s.finalSwap)&&!first){buzz([90,50,90]);SFX.play('turn',.55)}
- pending=false;
+ pending=false;if(window.SJFund)SJFund.onState(s);
  if(s.phase==='end'&&chainOn(s)){const me=P(pid);if(me&&!me.us&&!me.claim&&s.gifts.some(x=>x.owner===pid))preloadBA()}
  if(s.phase==='lobby'){myClaim=null;pasteOpen=false;addrVal=''}
  if(pid&&!P(pid)){fatal='You are not in this room anymore. Maybe the host removed you.';LS.del('sj_pid_'+CODE);if(ws)try{ws.close()}catch(e){}}
@@ -789,13 +792,14 @@ function onState(s){
 }
 
 /* ================= network ================= */
-function wsURL(){const q=new URLSearchParams(joinInfo.create?{role:'phone',create:'1',name:joinInfo.name}:{role:'phone',code:CODE,name:joinInfo.name});if(joinInfo.us)q.set('us','1');if(pid)q.set('pid',pid);return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?'+q}
+function wsURL(){const q=new URLSearchParams(joinInfo.create?{role:'phone',create:'1',name:joinInfo.name}:{role:'phone',code:CODE,name:joinInfo.name});if(joinInfo.us)q.set('us','1');if(pid){q.set('pid',pid);const k=LS.get('sj_key_'+CODE);if(k)q.set('key',k)}return (location.protocol==='https:'?'wss://':'ws://')+location.host+'/ws?'+q}
 function connect(){
  clearTimeout(retryTimer);if(fatal)return;
  const sock=new WebSocket(wsURL());ws=sock;
  sock.onmessage=e=>{let m;try{m=JSON.parse(e.data)}catch(x){return}
-  if(m.t==='hello'){pid=m.pid;if(joinInfo.create){joinInfo.create=false;CODE=cleanCode(m.code);history.replaceState(null,'','phone.html?code='+CODE)}LS.set('sj_pid_'+CODE,pid);retry=0;$('#netpill').classList.remove('on')}
+  if(m.t==='hello'){pid=m.pid;if(joinInfo.create){joinInfo.create=false;CODE=cleanCode(m.code);history.replaceState(null,'','phone.html?code='+CODE)}LS.set('sj_pid_'+CODE,pid);if(m.key)LS.set('sj_key_'+CODE,m.key);retry=0;$('#netpill').classList.remove('on')}
   else if(m.t==='state'){$('#netpill').classList.remove('on');onState(m.s)}
+  else if(window.SJFund&&SJFund.onMsg(m)){}
   else if(m.t==='error'){
    if(m.fatal){fatal=(FATAL[m.err]?FATAL[m.err](CODE):esc(m.err));LS.del('sj_pid_'+CODE);$('#netpill').classList.remove('on');lastHtml='';render()}
    else{pending=false;hostBusy=false;toast(m.err==='Not your turn'?'Hold on, it is not your turn anymore':m.err==='Need at least 3 players'?'Need at least 3 players to start':m.err);lastHtml='';render()}}};
@@ -1005,6 +1009,7 @@ function sample(kind){
 
 /* ================= boot ================= */
 (function boot(){
+ if(window.SJFund)SJFund.init({send,toast,isHost:amHost,kind:'phone',loadBA:preloadBA});
  if(PREVIEW){document.body.insertAdjacentHTML('beforeend','<div class="demo-tag">preview</div>');
   if(PREVIEW==='join'){showJoin();return}
   const r=sample(PREVIEW)||sample('turn');pid=r[0];CODE=r[1].code;lastEv=999;onState(r[1]);

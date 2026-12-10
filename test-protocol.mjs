@@ -25,6 +25,9 @@ const hv = a.last.host;
 console.log(`players see: ${hv.giftCount} gifts, $${hv.total} pot, $${hv.each} each, from ${hv.stocks}, repeats ${hv.repeats}`);
 if (hv.total !== 70 || hv.each !== 10 || !hv.repeats) throw new Error('host settings not in state');
 tv.ws.send(JSON.stringify({ t: 'start' }));
+// chain mode: start waits for the host to fund the pot, take the sponsored demo pot here
+await until(() => tv.last?.phase === 'play' || tv.last?.host.chain?.status === 'awaiting');
+if (tv.last.phase !== 'play') tv.ws.send(JSON.stringify({ t: 'fundSponsor' }));
 await until(() => tv.last?.phase === 'play');
 if (tv.last.gifts.length !== 7) throw new Error('gift count');
 // humans act when it is their turn: Leo always steals if possible, Maya unwraps
@@ -52,8 +55,15 @@ console.log('events seen by tv:', tv.msgs.filter(m => m.t === 'state').length, '
 // late join must be rejected
 const late = await open(`role=phone&code=${code}&name=Late`); await until(() => late.msgs.length);
 console.log('late join:', late.msgs[0].err);
-// reconnect with pid keeps seat
+// reconnect with pid + secret keeps seat, the public pid alone does not
 a.ws.close(); await wait(200);
-const a2 = await open(`role=phone&code=${code}&pid=${a.hello.pid}`); await until(() => a2.hello);
-console.log('rejoin same pid:', a2.hello.pid === a.hello.pid);
+const a1 = await open(`role=phone&code=${code}&pid=${a.hello.pid}`); await until(() => a1.msgs.length);
+console.log('rejoin with pid only refused:', a1.msgs[0].t === 'error' && a1.msgs[0].fatal);
+const a2 = await open(`role=phone&code=${code}&pid=${a.hello.pid}&key=${a.hello.key}`); await until(() => a2.hello);
+console.log('rejoin same pid with secret:', a2.hello.pid === a.hello.pid);
+// a second TV without the host secret is a viewer
+const v = await open(`role=tv&code=${code}`); await until(() => v.hello);
+v.ws.send(JSON.stringify({ t: 'again' })); await until(() => v.msgs.some(m => m.t === 'error'));
+console.log('viewer TV:', v.hello.host === false, 'host command refused:', tv.last.phase === 'end');
+if (!(a1.msgs[0].fatal && a2.hello.pid === a.hello.pid && v.hello.host === false && tv.last.phase === 'end')) throw new Error('auth');
 process.exit(0);
