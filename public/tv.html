@@ -499,7 +499,7 @@ const NB=44,bulbs=new THREE.InstancedMesh(new THREE.CapsuleGeometry(.022,.13,3,6
 for(let i=0;i<NB;i++){const top=i<NB/2,k=top?i:i-NB/2;dummy.position.set(-3.5+k*(7.0/(NB/2-1)),top?.345:-.345,.165);dummy.rotation.set(0,0,Math.PI/2+(i%2?.12:-.12));dummy.scale.setScalar(1);dummy.updateMatrix();bulbs.setMatrixAt(i,dummy.matrix)}
 board.add(bulbs);
 
-/* ---------- tree on the right: 7 fluffy tiers, warm fairy lights, pink star ---------- */
+/* ---------- tree on the right: 7 fluffy tiers, colour-cycling fairy lights, glowing gold star ---------- */
 const TX=6.25,TZ=-3.7;const tree=new THREE.Group();tree.position.set(TX,0,TZ);tree.scale.setScalar(.9);scene.add(tree);
 P(M(new THREE.CylinderGeometry(.3,.38,1,10),soft(0x8a5230)),tree,0,.5,0);
 const tiers=[[2.7,1.7,.75],[2.4,1.6,1.55],[2.05,1.5,2.35],[1.7,1.4,3.15],[1.35,1.3,3.9],[1.0,1.2,4.6],[.66,1.05,5.25]];
@@ -512,8 +512,9 @@ tiers.forEach(([r,h,y],i)=>{const pts=[];for(let k=0;k<=12;k++){const u=k/12;pts
  tiers.forEach(([r,h,y],i)=>{const m=Math.round(r*11);for(let j=0;j<m;j++){const a=(j+(i%2)*.5)/m*Math.PI*2;dir.set(Math.cos(a),-.35,Math.sin(a)).normalize();dummy.position.set(Math.cos(a)*r*.9,y+.1,Math.sin(a)*r*.9);dummy.quaternion.setFromUnitVectors(up,dir);const ts=.62+rnd()*.25;dummy.scale.set(ts,ts*1.9,ts);dummy.updateMatrix();tips.setMatrixAt(k,dummy.matrix);tips.setColorAt(k++,new THREE.Color(greens[Math.min(6,i+1)]))}});tips.userData.cs=1;tree.add(tips)}
 dummy.rotation.set(0,0,0);dummy.scale.setScalar(1);
 const radAt=y=>{let best=0;for(const [r,h,ty] of tiers){if(y>=ty&&y<=ty+h)best=Math.max(best,tierR(r,(y-ty)/h))}return best};
-const star=P(M(stG,basic(0xff6fb0)),tree,0,6.62,0);star.scale.setScalar(1.1);glow(tree,0xff7ab8,2.4,0,6.62,-.3,.3);
-const haloP=[];const NL=170,fl=new THREE.InstancedMesh(new THREE.SphereGeometry(.075,8,8),basic(0xffffff),NL);const LC=[0xffe9a0,0xffd070,0xfff2c8];const flBase=[];
+const star=P(M(stG,basic(0xffd34a)),tree,0,6.5,0);star.scale.setScalar(.95);const starCore=glow(tree,0xfff2b0,1.6,0,6.5,.25,.9),starGlow=glow(tree,0xffc840,4.2,0,6.5,.2,.55);
+const LIGHTC=[0xff3b4e,0x3bd16f,0x3b8bff,0xffd23b,0xff6fd0,0xfff6e0].map(c=>new THREE.Color(c));
+const haloP=[];const NL=170,fl=new THREE.InstancedMesh(new THREE.SphereGeometry(.1,8,8),basic(0xffffff),NL);const LC=[0xffe9a0,0xffd070,0xfff2c8];const flBase=[];
 for(let i=0;i<NL;i++){const t=i/NL,y=.95+t*5,a=t*Math.PI*2*8.5,r=radAt(y)*0.97+.13;dummy.position.set(Math.cos(a)*r,y,Math.sin(a)*r);dummy.updateMatrix();fl.setMatrixAt(i,dummy.matrix);if(Math.sin(a)>-.2)haloP.push(TX+dummy.position.x*.9,y*.9,TZ+dummy.position.z*.9+.05);const c=new THREE.Color(LC[i%3]);flBase.push(c);fl.setColorAt(i,c)}
 tree.add(fl);
 const NBa=46,baub=new THREE.InstancedMesh(new THREE.SphereGeometry(.21,14,12),new THREE.MeshStandardMaterial({roughness:.22,metalness:.15}),NBa);
@@ -692,10 +693,16 @@ function update(dt){T+=dt;
  cp.copy(camBase).sub(look).multiplyScalar(k);cam.position.set(look.x+Math.sin(a)*cp.z,look.y+cp.y+Math.sin(T*.2)*.08,look.z+Math.cos(a)*cp.z);cam.lookAt(look);
  modeUpdate(dt);
  flames.forEach((f,i)=>{const s=1+Math.sin(T*13+i*2)*.12+Math.sin(T*7.3+i)*.08;f.scale.set(1,s,1)});fireS.intensity=19+Math.sin(T*9)*1.3+Math.sin(T*15)*.6;fireL.intensity=9+Math.sin(T*11)*1.1+Math.sin(T*17)*.7;fglow.material.opacity=.22+Math.sin(T*11)*.04;
- for(let i=0;i<NL;i++){const kk=.6+.4*Math.max(0,Math.sin(T*2.2+i*1.7));fl.setColorAt(i,tc.copy(flBase[i]).multiplyScalar(kk*1.6))}fl.instanceColor.needsUpdate=true;
+ {const md=(a,n)=>((a%n)+n)%n,TT=Math.abs(T),ph=md(Math.floor(TT/6),3),f=md(TT,6)/6,fade=Math.min(1,f*6,(1-f)*6);
+ for(let i=0;i<NL;i++){let c,kk;
+  if(ph===0){c=LIGHTC[md(i+Math.floor(TT*2.5),LIGHTC.length)];kk=.75+.25*Math.sin(T*3+i)}           // colour chase up the spiral
+  else if(ph===1){c=LIGHTC[i%LIGHTC.length];kk=.35+.65*Math.max(0,Math.sin(T*4.2+i*2.3))}       // multicolour twinkle
+  else{c=LIGHTC[md(Math.floor(TT*.9),LIGHTC.length)];kk=.55+.45*Math.sin(T*5-i*.35)}                 // one colour wave
+  fl.setColorAt(i,tc.copy(c).multiplyScalar(kk*1.7*(.55+.45*fade)))}fl.instanceColor.needsUpdate=true}
+ {const pu=.5+.5*Math.sin(T*2.4);star.material.color.setRGB(1.25+.35*pu,1.0+.25*pu,.35+.2*pu);starGlow.material.opacity=.4+.3*pu;starGlow.scale.setScalar(3.6+1.2*pu);starCore.material.opacity=.75+.25*pu}
  for(let i=0;i<glBase.length;i++){gl.setColorAt(i,tc.copy(glBase[i]).multiplyScalar(.7+.3*Math.sin(T*1.7+i*2.1)))}gl.instanceColor.needsUpdate=true;
  for(let i=0;i<SN;i++){snowP[i*3+1]-=dt*(.25+(i%5)*.06);snowP[i*3]+=Math.sin(T+i)*dt*.05;if(snowP[i*3+1]<-SNY)snowP[i*3+1]=SNY}snowG.attributes.position.needsUpdate=true;
- ledT.offset.x=(T*.03)%1;star.rotation.y=Math.sin(T*.8)*.5;
+ ledT.offset.x=(T*.03)%1;star.rotation.y=Math.sin(T*.8)*.22;
 }
 const proj=p=>{p.project(cam);return [(p.x*.5+.5)*W,(-p.y*.5+.5)*H]};
 function render(){renderer.info.reset();aoPass.uniforms.ks.value=camK;renderer.setRenderTarget(sceneRT);renderer.render(scene,cam);renderer.setRenderTarget(null);composer.render();window.__x.calls=renderer.info.render.calls;
