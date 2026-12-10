@@ -2,6 +2,7 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { WebSocketServer } from 'ws';
@@ -30,7 +31,9 @@ const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret
 const legacyAuth = room => !room._auth || room._auth.legacy;
 /** Does `key` prove ownership of player pid? */
 const playerOk = (room, pid, key) => { const s = room._auth?.p?.[pid]; return s ? same(key, s) : legacyAuth(room); };
-const ipOf = req => String(req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+// The pages.dev front proxy (cf/_worker.js) passes the visitor IP in x-sj-ip, trusted only with the shared secret.
+const PROXY_SECRET = (() => { try { return fs.readFileSync(path.join(os.homedir(), '.stockjack', 'proxy.secret'), 'utf8').trim(); } catch { return ''; } })();
+const ipOf = req => String((PROXY_SECRET && req.headers['x-sj-proxy'] === PROXY_SECRET && req.headers['x-sj-ip']) || req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
 /* ---- relayer drain caps (per hour, in memory) ---- */
 const CAPS = {
   sponsor: [+process.env.SPONSOR_PER_HOUR || 6, +process.env.SPONSOR_PER_IP_HOUR || 3, 'Demo pots are taking a breather. Connect a wallet or try again in a few minutes.'],
