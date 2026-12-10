@@ -165,6 +165,7 @@ const ctexC = {};
 const cTex = (t, col, hot) => { const k = t + (hot ? '|h' : ''); if (!ctexC[k]) ctexC[k] = [coinTex(t, {col, hot}), coinTex(t, {col, hot}, 1)]; return ctexC[k]; };
 const F1G = zig(13, .75, .6), F2G = zig(13, .62, .55), F1M = felt(0xe23a48, {emissive: 0x6a0c16}), F2M = felt(0xf6a030, {emissive: 0x5a2c06});
 const HALOM = new THREE.SpriteMaterial({map: dot, color: 0xffb060, transparent: true, opacity: .3, depthWrite: false, blending: THREE.AdditiveBlending});
+const GOLDM = new THREE.SpriteMaterial({map: dot, color: 0xffd65a, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending});
 function makeCoin(g) {
   const [ct, bt] = cTex(g.ticker, g.col, false);
   const mat = new THREE.MeshPhysicalMaterial({map: ct, bumpMap: bt, bumpScale: BUMPK, roughness: .96, metalness: 0, sheen: 1, sheenRoughness: .55, sheenColor: new THREE.Color(g.col).lerp(WHITE, .35).multiplyScalar(.6), emissive: 0xffffff, emissiveMap: ct, emissiveIntensity: .34});
@@ -172,6 +173,7 @@ function makeCoin(g) {
   const f1 = M(F1G, F1M); f1.position.z = -.075; const f2 = M(F2G, F2M); f2.position.z = -.045; f2.rotation.z = Math.PI / 13;
   const halo = new THREE.Sprite(HALOM); halo.scale.setScalar(2.9); halo.position.z = -.3;
   const c = {gid: g.id, g, piv, coin, mat, f1, f2, halo, hot: false, sc: .001, fly: null, revealUntil: 0, ph: Math.random() * 6, owner: g.owner, tag: mkTag('', '', 0), tagKey: ''};
+  if (g.golden) { const gh = new THREE.Sprite(GOLDM); gh.scale.setScalar(2.4); gh.position.z = -.25; piv.add(gh); c.gold = gh; }
   coins.set(g.id, c); setHot(c, false); return c;
 }
 function setHot(c, hot) {
@@ -223,9 +225,10 @@ const mv = ret => `<span class="${ret >= 0 ? 'up' : 'dn'}"><i class="tri ${ret >
 const toast = $('toast'); let toastUntil = 0;
 const HAND_SVG = toast.querySelector('.ic').innerHTML;
 const GIFT_SVG = '<svg width="44" height="44" viewBox="0 0 24 24"><rect x="3.5" y="9.5" width="17" height="11" rx="2" fill="#c8323e"/><rect x="2.5" y="6.3" width="19" height="4.4" rx="1.6" fill="#e0525c"/><path d="M12 6.5v14" stroke="#f6cf6a" stroke-width="2.8"/><path d="M12 6.5C10 3 6.5 3.5 7.5 5.6 8.3 7 12 6.5 12 6.5Zm0 0c2-3.5 5.5-3 4.5-.9C15.7 7 12 6.5 12 6.5Z" fill="#f6cf6a"/></svg>';
+const STAR_SVG = '<svg width="46" height="46" viewBox="0 0 24 24"><path d="m12 2.6 2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3-4.8-4.3 6.4-.7z" fill="#ffe38a" stroke="#7c1420" stroke-width="1.4" stroke-linejoin="round"/></svg>';
 function showToast(kind, big, small, dur = 3.2) {
-  toast.className = 'hud d show' + (kind === 'steal' ? '' : ' unw');
-  toast.querySelector('.ic').innerHTML = kind === 'steal' ? HAND_SVG : GIFT_SVG;
+  toast.className = 'hud d show' + ({steal: '', swap: '', gold: ' gld', final: ' fnl'}[kind] ?? ' unw');
+  toast.querySelector('.ic').innerHTML = kind === 'steal' || kind === 'swap' || kind === 'final' ? HAND_SVG : kind === 'gold' ? STAR_SVG : GIFT_SVG;
   const box = toast.querySelector('div:not(.ic)');
   box.innerHTML = `<b>${big}</b><small style="font-family:Nunito">${small}</small>`;
   // fit between the turn card (left) and the corner pills (right)
@@ -264,6 +267,7 @@ const EMO = {lol: 'Ha ha ha!', boo: 'Boooo!', gasp: 'Gasp!', love: 'Love it!'};
 
 function onState(s) {
   const prev = S; S = s; X.state = s;
+  if (SFX) SFX.lobby(s.phase === 'lobby');
   body.classList.remove('ph-lobby', 'ph-play', 'ph-end'); body.classList.add('ph-' + s.phase);
   msAt = T; msLeft0 = s.msLeft || 0;
   // beans: add new, drop gone
@@ -299,8 +303,16 @@ function play(e, s) {
     if (pg) { pg.open = true; pg.popT = T; slotPos(pg, tv3); burst(tv3, g && g.wrap ? [g.wrap[0], g.wrap[1], '#fff3dc'] : ['#c8323e', '#f2b632']); }
     if (c) { c.fly = {from: (pg ? slotPos(pg, new THREE.Vector3()) : new THREE.Vector3(0, 1, -2)), t0: T + .15, dur: 1.35, rise: .5}; c.piv.position.copy(c.fly.from); c.revealUntil = T + 3.2; c.sc = .3; }
     hero = {pid: e.pid, until: T + HERO_S};
-    const st = g && g.ret != null ? `${usd(gv(s, g))} of ${esc(g.name)}, ${g.ret >= 0 ? 'up' : 'down'} ${Math.abs(g.ret)}% in 12 months. Demo data.` : '';
-    showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} UNWRAPPED <em>${esc(e.ticker)}</em>`, st, 2.8);
+    if (g && g.golden) {
+      if (pg) { slotPos(pg, tv3); burst(tv3, ['#ffd23f', '#f6cf6a', '#fff3cf', '#eaa944', '#ffe38a'], 110); }
+      if (c) c.revealUntil = T + 5;
+      hero.until = T + HERO_S + 1.5; sfx('golden');
+      showToast('gold', `GOLDEN GIFT! ${esc(nameOf(e.pid).toUpperCase())} GOT <em>${esc(e.ticker)}</em>`, `The biggest gift in the room. ${usd(gv(s, g))} of ${esc(g.name)}. Steal it if you dare.`, 4.2);
+    } else {
+      sfx('unwrap');
+      const st = g && g.ret != null ? `${usd(gv(s, g))} of ${esc(g.name)}, ${g.ret >= 0 ? 'up' : 'down'} ${Math.abs(g.ret)}% in 12 months. Demo data.` : '';
+      showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} UNWRAPPED <em>${esc(e.ticker)}</em>`, st, 2.8);
+    }
   } else if (e.type === 'steal') {
     const c = coins.get(e.gift), V = beans.get(e.from), g = s.gifts.find(x => x.id === e.gift);
     if (c) { c.fly = {from: c.piv.position.clone(), t0: T, dur: 1.05, rise: 0}; arc = {a: c.fly.from.clone(), end: new THREE.Vector3(), c, t0: T, until: T + 2.6}; }
@@ -311,17 +323,54 @@ function play(e, s) {
     const th = nameOf(e.pid), steals = g ? g.steals : 0;
     const sub = e.locked ? `Locked! ${esc(th)} keeps it for good.` : steals === 2 ? '1 steal left. Next thief keeps it for good.' : `${3 - steals} steals left.`;
     showToast('steal', `${esc(th.toUpperCase())} STOLE <em>${esc(e.ticker)}</em> FROM ${esc(nameOf(e.from).toUpperCase())}!`, sub, 3.4);
+    sfx('steal'); if (e.locked) sfx('lock', .9);
     lastSteal = e;
+  } else if (e.type === 'final') {
+    sfx('turn');
+    showToast('final', 'FINAL SWAP!', `${esc(nameOf(e.pid))} went first, so ${esc(nameOf(e.pid))} gets the last word. Keep or swap?`, 3.6);
+  } else if (e.type === 'swap') {
+    const c = coins.get(e.gift), m = e.mine != null && coins.get(e.mine), V = beans.get(e.from);
+    if (c) { c.fly = {from: c.piv.position.clone(), t0: T, dur: 1.05, rise: 0}; arc = {a: c.fly.from.clone(), end: new THREE.Vector3(), c, t0: T, until: T + 2.6}; }
+    if (m) m.fly = {from: m.piv.position.clone(), t0: T + .25, dur: 1.1, rise: .2};
+    if (V) { V.shockUntil = T + SHOCK_S; V.sayUntil = T + SHOCK_S; V.sayKey = 'A swap?! Now?!'; V.jumpT = T + .9; }
+    if (P) P.smugUntil = T + SHOCK_S;
+    yoinkT = T + .85; sfx('swap');
+    showToast('swap', `${esc(nameOf(e.pid).toUpperCase())} SWAPPED FOR <em>${esc(e.ticker)}</em>!`, `${esc(nameOf(e.from))} gets ${esc(e.myTicker || 'theirs')} instead. Game over, no take-backs.`, 3.6);
+  } else if (e.type === 'keep') {
+    sfx('reveal');
+    const g = s.gifts.find(x => x.owner === e.pid);
+    showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} KEEPS <em>${esc(g ? g.ticker : 'IT')}</em>`, e.auto ? 'Time ran out. Everyone keeps what they hold.' : 'No final swap. Everyone exhales.', 2.6);
   } else if (e.type === 'emote') {
     if (P) { P.emo = {txt: EMO[e.e] || 'Woo!', cls: e.e, until: T + 2.2}; }
   } else if (e.type === 'start') {
+    sfx('reveal');
     const first = s.order && s.order[0];
     showToast('unwrap', 'LET THE SWAP BEGIN!', `${esc(nameOf(first))} picks first.`, 2.6);
   } else if (e.type === 'end') {
+    sfx('finale', .4);
     showToast('unwrap', "THAT'S A WRAP!", 'Everyone is holding a stock.', 2.4);
   }
 }
 let yoinkT = -9;
+
+/* ---------------- sound (sfx.js): stings on events, soft jingle loop in the lobby, felt mute button ---------------- */
+const SFX = window.SFX && window.SFX.init('tv');
+const sfx = (n, d = 0) => { if (SFX && !X.hold) SFX.play(n, d); };
+const muteEl = $('mute');
+const SPK = on => `<svg width="20" height="20" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/>${on ? '<path d="M15.5 9a4 4 0 0 1 0 6M17.8 6.6a7.2 7.2 0 0 1 0 10.8" fill="none" stroke="#3a1a45" stroke-width="2" stroke-linecap="round"/>' : '<path d="m15.5 9.5 5 5M20.5 9.5l-5 5" stroke="#c8323e" stroke-width="2.2" stroke-linecap="round"/>'}</svg>`;
+function paintMute() {
+  if (!muteEl || !SFX) return;
+  const ok = SFX.ready && !SFX.muted;
+  muteEl.classList.toggle('off', SFX.muted); muteEl.classList.toggle('ok', ok);
+  muteEl.querySelector('.ic').innerHTML = SPK(!SFX.muted);
+  muteEl.querySelector('.t').textContent = SFX.muted ? 'Sound off' : 'Tap for sound';
+  muteEl.setAttribute('aria-label', SFX.muted ? 'Turn sound on' : 'Turn sound off');
+}
+if (muteEl && SFX) {
+  muteEl.onclick = e => { e.stopPropagation(); if (!SFX.ready && !SFX.muted) { SFX.unlock(); setTimeout(() => { SFX.play('reveal'); paintMute(); }, 80); return; } SFX.toggle(); if (!SFX.muted) SFX.play('reveal'); paintMute(); };
+  SFX.onChange(paintMute); addEventListener('pointerdown', () => setTimeout(paintMute, 120)); addEventListener('keydown', () => setTimeout(paintMute, 120));
+  paintMute();
+}
 
 /* ---------------- host settings: gifts, budget, stocks ---------------- */
 const CAT = [['NVDA', '#76b900'], ['AAPL', '#e3e6ee'], ['TSLA', '#ff4a5c'], ['GOOGL', '#4f8dff'], ['AMZN', '#ff9f1c'], ['META', '#2f7bff'], ['MSFT', '#00a4ef'], ['NFLX', '#e50914'], ['DIS', '#113ccf'], ['NKE', '#f5f5f5'], ['COIN', '#1652f0'], ['AMD', '#ed1c24']];
@@ -338,11 +387,12 @@ const PLUS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24"><path d="M5 12
 const fmtIn = v => Number.isInteger(+v) ? String(+v) : (+v).toFixed(2);
 const drafts = {};
 function budgetHtml(s) {
-  const h = s.host, N = s.players.length, G = h.giftCount, auto = h.gifts == null, custom = h.mode === 'custom', pick = Array.isArray(h.stocks), extra = G - N;
+  const h = s.host, N = s.players.length, G = h.giftCount, auto = h.gifts == null, custom = h.mode === 'custom', golden = h.mode === 'golden', pick = Array.isArray(h.stocks), extra = G - N;
   const iv = (id, v) => drafts[id] != null ? drafts[id] : fmtIn(v);
   const note = G < N ? `<div class="note warn">Add ${pl(N - G, 'more gift')} or remove players</div>` : auto ? '<div class="note">One gift per player. It follows the guest list.</div>' : extra > 0 ? `<div class="note">${pl(extra, 'extra gift')} ${extra === 1 ? 'goes' : 'go'} back to the host if nobody opens ${extra === 1 ? 'it' : 'them'}.</div>` : '';
   const even = `<div class="pre">${[30, 60, 100].map(v => `<button class="ch${h.setTotal === v ? ' on' : ''}" data-b="total" data-v="${v}">$${v}</button>`).join('')}<label class="money">$<input id="btot" type="text" inputmode="decimal" autocomplete="off" value="${esc(iv('btot', h.total))}"></label></div>
-    <div class="each"><span>${h.min === h.max ? 'Each gift' : 'About'}</span><b>${G ? (h.min === h.max ? usd(h.min) : usd(h.each) + ' each') : '$0'}</b></div>`;
+    ${golden && h.golden != null ? `<div class="each"><span>1 golden gift</span><b>${usd(h.golden)}</b></div><div class="each" style="border-top:0;margin-top:2px;padding-top:0"><span>The other ${G - 1}</span><b>${h.restMin === h.restMax ? usd(h.restMin) : usd(h.restMin) + ' to ' + usd(h.restMax)}</b></div><div class="note">One box is worth way more. Nobody knows which.</div>`
+    : `<div class="each"><span>${h.min === h.max ? 'Each gift' : 'About'}</span><b>${G ? (h.min === h.max ? usd(h.min) : usd(h.each) + ' each') : '$0'}</b></div>`}`;
   const cust = `<div class="pre"><span class="pk">FILL ALL</span>${[5, 10, 25, 50].map(v => `<button class="ch" data-b="fillall" data-v="${v}">$${v}</button>`).join('')}</div>
     <div class="gl">${(h.amounts || []).slice(0, G).map((v, i) => `<div class="gr"><i>${i + 1}</i><label class="money">$<input id="bamt${i}" data-i="${i}" type="text" inputmode="decimal" autocomplete="off" value="${esc(iv('bamt' + i, v))}"></label></div>`).join('')}</div>
     <div class="each"><span>Total pot</span><b>${usd(h.total)}</b></div>`;
@@ -351,7 +401,7 @@ function budgetHtml(s) {
     <div class="note">${pl(picked.length, 'stock')} picked${h.repeats ? '. Some gifts will repeat.' : ''}</div>` : '<div class="note">Gifts are drawn from all 12 stocks.</div>';
   return `<h3>Gifts and budget</h3><div class="bl">NUMBER OF GIFTS</div>
     <div class="stepr"><button class="stp" data-b="gstep" data-d="-1"${G <= 3 ? ' disabled' : ''} aria-label="One gift less">${MIN_SVG}</button><div class="sv"><b>${G}</b><small>gifts</small></div><button class="stp" data-b="gstep" data-d="1"${G >= 12 ? ' disabled' : ''} aria-label="One gift more">${PLUS_SVG}</button><button class="ch${auto ? ' on' : ''}" data-b="gauto">Match players</button></div>${note}
-    <div class="bl">BUDGET</div><div class="seg"><button class="${custom ? '' : 'on'}" data-b="mode" data-m="even">Split evenly</button><button class="${custom ? 'on' : ''}" data-b="mode" data-m="custom">Set each gift</button></div>${custom ? cust : even}
+    <div class="bl">BUDGET</div><div class="seg" style="grid-template-columns:1fr 1fr 1fr"><button class="${golden ? 'on' : ''}" data-b="mode" data-m="golden">Golden gift</button><button class="${!custom && !golden ? 'on' : ''}" data-b="mode" data-m="even">Split evenly</button><button class="${custom ? 'on' : ''}" data-b="mode" data-m="custom">Set each gift</button></div>${custom ? cust : even}
     <div class="bl">STOCKS</div><div class="seg"><button class="${pick ? '' : 'on'}" data-b="stocks" data-m="all">All stocks</button><button class="${pick ? 'on' : ''}" data-b="stocks" data-m="pick">Pick stocks</button></div>${grid}`;
 }
 let budgetKey = '';
@@ -370,7 +420,7 @@ $('budget').addEventListener('click', e => {
   if (a === 'gstep') m = {gifts: Math.max(3, Math.min(12, h.giftCount + (+b.dataset.d)))};
   else if (a === 'gauto') m = {gifts: null};
   else if (a === 'mode') { if (h.mode !== b.dataset.m) m = {mode: b.dataset.m}; }
-  else if (a === 'total') { m = {mode: 'even', total: +b.dataset.v}; delete drafts.btot; }
+  else if (a === 'total') { m = {mode: h.mode === 'golden' ? 'golden' : 'even', total: +b.dataset.v}; delete drafts.btot; }
   else if (a === 'fillall') { m = {amounts: Array(Math.max(h.giftCount, 3)).fill(+b.dataset.v)}; for (const k in drafts) if (k.startsWith('bamt')) delete drafts[k]; }
   else if (a === 'stocks') { if (b.dataset.m === 'all') { if (Array.isArray(h.stocks)) m = {stocks: 'all'}; } else if (!Array.isArray(h.stocks)) m = {stocks: CAT.map(c => c[0])}; }
   else if (a === 'stock') { const cur = Array.isArray(h.stocks) ? h.stocks.slice() : CAT.map(c => c[0]), t = b.dataset.t, nx = cur.includes(t) ? cur.filter(x => x !== t) : cur.concat(t); if (!nx.length) { connMsg('Pick at least 1 stock', 2); return; } m = {stocks: nx}; }
@@ -382,7 +432,7 @@ $('budget').addEventListener('change', e => {
   const id = e.target.id; if (!S || !hasB(S) || !id) return;
   const v = parseFloat(String(e.target.value).replace(/[^0-9.]/g, '')); delete drafts[id];
   if (!(v > 0)) { budgetKey = ''; renderBudget(S); return; }
-  if (id === 'btot') send({t: 'host', mode: 'even', total: v});
+  if (id === 'btot') send({t: 'host', mode: S.host.mode === 'golden' ? 'golden' : 'even', total: v});
   else { const a = S.host.amounts.slice(0, S.host.giftCount); a[+e.target.dataset.i] = v; send({t: 'host', amounts: a}); }
 });
 
@@ -403,15 +453,16 @@ function hud(s) {
   renderBudget(s);
   if (s.phase !== 'lobby') {
     document.querySelector('#pot .big').textContent = usd(pot);
-    document.querySelector('#pot .l').innerHTML = `${pl(G, 'gift')}, ${range(s)} of real stock<span>Testnet demo. Values lock at the Jan 4 open</span>`;
+    document.querySelector('#pot .l').innerHTML = `${pl(G, 'gift')}, ${range(s)} in stock tokens${s.host && s.host.golden ? `, 1 golden` : ''}<span>Testnet: mock stock tokens on Base Sepolia</span>`;
   }
   if (s.phase === 'play') {
     const ch = s.chooser;
-    turnEl.querySelector('.k').textContent = `TURN ${s.round} OF ${s.total}`;
-    turnEl.querySelector('.t').textContent = `${nameOf(ch)}'s pick`;
+    turnEl.classList.toggle('fs', !!s.finalSwap);
+    turnEl.querySelector('.k').textContent = s.finalSwap ? 'FINAL SWAP' : `TURN ${s.round} OF ${s.total}`;
+    turnEl.querySelector('.t').textContent = s.finalSwap ? `${nameOf(ch)}'s last word` : `${nameOf(ch)}'s pick`;
     const robbed = lastSteal && lastSteal.from === ch && s.events.some(e => e.id === lastSteal.id) && s.events.filter(e => e.type === 'steal' || e.type === 'unwrap').slice(-1)[0]?.id === lastSteal.id;
     const canSteal = s.gifts.some(g => g.open && g.owner !== ch && !g.locked && g.id !== s.noStealBack);
-    turnEl.querySelector('.s').textContent = robbed ? 'Got robbed. Unwrap or steal?' : canSteal ? 'Unwrap a gift or steal one.' : 'Unwrap a gift from the pile.';
+    turnEl.querySelector('.s').textContent = s.finalSwap ? 'Keep it or swap with anyone.' : robbed ? 'Got robbed. Unwrap or steal?' : canSteal ? 'Unwrap a gift or steal one.' : 'Unwrap a gift from the pile.';
   }
   if (s.phase === 'end') {
     const ch = s.host && s.host.chain, fp = $('fpot');
@@ -424,11 +475,27 @@ function hud(s) {
       const rows = (s.order && s.order.length ? s.order : s.players.map(p => p.id)).map(pid => {
         const p = s.players.find(x => x.id === pid); if (!p) return '';
         const g = s.gifts.find(x => x.owner === pid);
-        return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span>${g ? `<span class="vl">${usd(gv(s, g))}</span>` : ''}<span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
+        return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span>${g ? `<span class="vl${g.golden ? ' gold' : ''}">${g.golden ? '★ ' : ''}${usd(gv(s, g))}</span>` : ''}<span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
       }).join('');
+      $('fawd').innerHTML = awardsHtml(s); $('fawd').style.display = s.awards ? '' : 'none';
       $('flst').innerHTML = rows; $('flst').style.gridTemplateColumns = N <= 4 ? '1fr' : N <= 8 ? '1fr 1fr' : '1fr 1fr 1fr'; $('fin').classList.toggle('wide', N > 8);
     }
   }
+}
+
+/* end-of-game awards: golden gift, best gift, most stolen, biggest thief */
+const TROPHY = '<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4h10v4a5 5 0 0 1-10 0z" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 6H4.5a2.5 2.5 0 0 0 3 3M17 6h2.5a2.5 2.5 0 0 1-3 3M12 13v3.5M8.5 20h7l-1-3.5h-5z" fill="none" stroke="#fbf1d8" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+const FLAME = '<svg width="32" height="32" viewBox="0 0 24 24"><path d="M12 2.5c1 3.6 5.5 5.6 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.4 1.3-3.9 2.5-5 .1 1.8.8 3 2 3.6C11 8.6 11 5.4 12 2.5Z" fill="#ffd27a" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/></svg>';
+function awardsHtml(s) {
+  const a = s.awards; if (!a) return '';
+  const G = id => s.gifts.find(g => g.id === id), mc = g => g ? `<div class="mc" style="--c:${g.col}"><b>${esc(g.ticker)}</b></div>` : '';
+  const out = [];
+  if (a.golden) out.push(`<div class="aw g stk">${STAR_SVG.replace(/46/g, '34')}<div class="at"><small>GOLDEN GIFT WENT TO</small><b>${esc(nameOf(a.golden.pid))}</b><i>${esc(a.golden.ticker)} ${usd(a.golden.value)}</i></div>${mc(G(a.golden.gift))}</div>`);
+  if (a.best) out.push(`<div class="aw stk">${TROPHY}<div class="at"><small>BEST GIFT</small><b>${esc(nameOf(a.best.pid))}</b><i>${esc(a.best.ticker)} ${usd(a.best.value)}</i></div>${mc(G(a.best.gift))}</div>`);
+  if (a.mostStolen) out.push(`<div class="aw r stk">${FLAME}<div class="at"><small>MOST STOLEN</small><b>${esc(a.mostStolen.ticker)}</b><i>stolen ${a.mostStolen.steals === 1 ? 'once' : a.mostStolen.steals + ' times'}</i></div>${mc(G(a.mostStolen.gift))}</div>`);
+  if (a.thief) out.push(`<div class="aw r stk">${HAND_SVG.replace(/46/g, '32')}<div class="at"><small>BIGGEST THIEF</small><b>${esc(nameOf(a.thief.pid))}</b><i>${pl(a.thief.steals, 'steal')}</i></div></div>`);
+  $('fawd').style.gridTemplateColumns = `repeat(${Math.max(1, out.length)},minmax(0,1fr))`;
+  return out.join('');
 }
 
 /* ---------------- per-frame ---------------- */
@@ -485,6 +552,7 @@ function update(dt) {
     const atB = hero && hero.pid === b.id && T < hero.until;
     const want = coinS * (hot ? 1.3 : 1) * (atB ? 1.2 : 1);
     vT.y += (hot ? .35 : 0) + (atB ? .25 : 0);
+    if (c.gold) c.gold.material.opacity = .45 + Math.sin(T * 3 + c.ph) * .15;
     if (c.fly) {
       const u0 = (T - c.fly.t0) / c.fly.dur;
       if (u0 < 0) { c.piv.position.copy(c.fly.from); c.piv.position.y += (T - (c.fly.t0 - .15)) / .15 * .2; }
@@ -532,7 +600,7 @@ function render() {
   });
   coins.forEach(c => {
     const g = c.g; let html;
-    if (c.revealUntil > T || c.hot) html = `<div class="col"><div class="hot d">${esc(g.ticker)}<span class="vl">${usd(gv(S, g))}</span>${mv(g.ret)}</div>${c.hot ? '<span class="left1">1 STEAL LEFT</span>' : g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
+    if (c.revealUntil > T || c.hot) html = `<div class="col"><div class="hot d">${esc(g.ticker)}<span class="vl${g.golden ? ' gold' : ''}">${g.golden ? '★ ' : ''}${usd(gv(S, g))}</span>${mv(g.ret)}</div>${c.hot ? '<span class="left1">1 STEAL LEFT</span>' : g.locked ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
     else html = `<div class="col"><div class="pct ${g.ret >= 0 ? 'up' : 'dn'}"><i class="tri ${g.ret >= 0 ? 'up' : 'dn'}"></i>${Math.abs(g.ret)}%</div>${g.locked && S && S.phase === 'play' ? `<span class="lk">${LOCK}LOCKED</span>` : ''}</div>`;
     setTag(c.tag, c.sc > .2 ? html : '', tv.copy(c.piv.position).setY(c.piv.position.y + .52 * c.sc + .08));
   });
