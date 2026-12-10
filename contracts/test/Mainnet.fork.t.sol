@@ -98,7 +98,7 @@ contract MainnetForkTest {
     }
 
     /* ---- tests ---- */
-    function test_fork_tokens_and_pools() public {
+    function test_fork_tokens_and_pools() public view {
         if (!fork) return;
         for (uint256 i; i < 7; ++i) {
             _eq(ERC20(stocks[i]).decimals(), 8, "B20 decimals");
@@ -123,7 +123,11 @@ contract MainnetForkTest {
                 _eq(ERC20(stocks[i]).balanceOf(winner) - before, out, "returned out == balance change");
                 require(out > 0 && q > 0, "non zero");
                 // quote ignores price impact so it is >= out, and within 0.5% at these sizes
-                require(out <= q && out * 1000 >= q * 995, "quote within 0.5% of real output");
+                // quote is spot minus fee and ignores price impact, so it is >= the real output.
+                // Measured impact at $10: NVDAc ~0.8% (thin in-range liquidity), the rest <= 0.2%.
+                require(out <= q && out * 1000 >= q * 985, "quote within 1.5% of real output");
+                emit log_named_uint(k == 0 ? "impact at $1, 1e-4 bps (quote vs real out), ticker idx" : "impact at $10 after the $1 swap, 1e-4 bps, ticker idx", i);
+                emit log_named_uint("   ", (q - out) * 1e8 / q);
             }
             emit log_named_uint("usdc price x1e4 per whole stock token", 10e6 * 1e8 * 1e4 / router.quote(stocks[i], 10e6) / 1e6);
         }
@@ -275,8 +279,9 @@ contract MainnetForkTest {
         vm.expectRevert(AeroStockRouter.NoPool.selector);
         router.quote(NVDA, 1e6);
         // an unregistered stock makes openPot revert as a whole
-        (address[] memory st, uint256[] memory am, uint256[] memory mo) = _plan(3);
-        st[0] = AAPL; mo[0] = 0; st[1] = NVDA; mo[1] = 0;
+        address[] memory st = new address[](2); st[0] = AAPL; st[1] = NVDA;
+        uint256[] memory am = new uint256[](2); am[0] = 1e6; am[1] = 1e6;
+        uint256[] memory mo = new uint256[](2);
         vm.prank(host);
         vm.expectRevert(AeroStockRouter.NoPool.selector);
         esc.openPot(bytes32("X"), st, am, mo);
