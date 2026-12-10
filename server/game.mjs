@@ -118,7 +118,7 @@ export function setHost(room, m) {
     const bad = pick.filter(t => !STOCKS[t]);
     if (bad.length) return { err: 'Unknown stock ' + bad[0].slice(0, 8) };
     if (!pick.length) return { err: 'Pick at least 1 stock' };
-    h.stocks = pick.length === FAMILY.length ? 'all' : FAMILY.filter(t => pick.includes(t));
+    h.stocks = FAMILY.filter(t => pick.includes(t)); // an explicit pick stays a pick, even of all 12
   }
   if (m.total !== undefined) h.total = m.total == null ? null : Math.max(AMT_MIN * GIFTS_MIN, Math.min(AMT_MAX * GIFTS_MAX, cents(+m.total || 0) / 100 || AMT_MIN * GIFTS_MIN));
   return { ok: true };

@@ -294,6 +294,55 @@ button[disabled]{pointer-events:none}
 .fin .fr .r{flex:none;min-width:64px;justify-content:flex-end}
 .fin .fl2{text-align:center;font-size:13px;color:var(--muted);margin-top:8px}
 .again{margin:4px 0 6px}
+/* ===== host settings: gifts, budget, stocks ===== */
+.bud{padding:14px 14px 16px;margin-bottom:14px}
+.bud h3{font-family:var(--ff);font-weight:700;font-size:20px;text-align:center;margin:2px 0 4px}
+.bud .bl{font-family:var(--ff);font-weight:700;font-size:13.5px;letter-spacing:.08em;color:var(--muted);margin:14px 2px 8px}
+.bud .bl b{float:right;font-family:"Nunito";font-weight:900;letter-spacing:0;color:var(--ink);font-size:14px}
+.stepr{display:flex;align-items:center;gap:8px}
+.stp{flex:none;width:52px;height:52px;border:0;border-radius:50%;display:grid;place-items:center;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none;
+ background:var(--fzl),var(--fzd),var(--red);outline:1.5px dashed #ffe2a6;outline-offset:-5px;box-shadow:inset 0 2px 2px rgba(255,255,255,.35),inset 0 -3px 4px rgba(60,4,20,.3),0 0 1px 1px #8f1c28,0 4px 0 #8f1c28}
+.stp:active{transform:translateY(3px);box-shadow:0 0 1px 1px #8f1c28,0 1px 0 #8f1c28}
+.stp[disabled]{filter:saturate(.3) brightness(.9);opacity:.6}
+.stepr .sv{flex:none;min-width:62px;text-align:center;line-height:1}
+.stepr .sv b{display:block;font-family:var(--ff);font-weight:700;font-size:34px;color:var(--aub)}
+.stepr .sv small{font-size:12.5px;font-weight:900;color:var(--muted)}
+.stepr .chip{margin-left:auto;font-size:15px;min-height:46px;padding:6px 12px}
+.chip.on{background:var(--fzl),var(--fzd),var(--pine);outline-color:var(--gold);color:#fff6e4;box-shadow:inset 0 1px 1px rgba(255,255,255,.3),0 0 1px 1px #1c5c30,0 4px 0 #1c5c30,0 6px 8px rgba(20,4,30,.3)}
+.bnote{font-size:13.5px;color:var(--muted);margin:8px 2px 0;line-height:1.3}
+.bnote.warn{color:var(--red2);font-weight:900}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:5px;border-radius:18px 15px 19px 16px;background:var(--fzd),#ecdcb8;box-shadow:inset 0 2px 4px rgba(40,8,50,.22)}
+.seg button{min-height:46px;border:0;border-radius:14px 12px 15px 13px;cursor:pointer;font-family:var(--ff);font-weight:700;font-size:16px;color:var(--muted);background:transparent;touch-action:manipulation;-webkit-appearance:none;appearance:none}
+.seg button.on{color:#fff6e4;background:var(--fzl),var(--fzd),var(--plum);outline:1.5px dashed var(--gold);outline-offset:-4px;box-shadow:inset 0 1px 1px rgba(255,255,255,.25),0 0 1px 1px #32143c,0 3px 0 #32143c}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.presets .chip{min-height:46px;padding:6px 13px;font-size:16px}
+.presets .chip:not(.on){background:var(--fzl),var(--fzd),var(--honey);color:var(--ink);outline-color:#fff3cf;box-shadow:inset 0 2px 2px rgba(255,255,255,.5),0 0 1px 1px #b9792a,0 4px 0 #b06f1c}
+.presets .pk{font-size:12.5px;font-weight:900;color:var(--muted);margin-right:2px}
+.money{display:flex;align-items:center;gap:2px;height:48px;padding:0 10px 0 12px;border-radius:13px 15px 12px 14px;background:var(--fzd),#fbf3e0;box-shadow:inset 0 2px 4px rgba(40,8,50,.22),0 0 1px 1px #d9c59c;outline:2px dashed #d3b98f;outline-offset:-5px;font-family:var(--ff);font-weight:700;font-size:20px;color:var(--aub)}
+.money:focus-within{outline-color:var(--red)}
+.money input{width:100%;min-width:0;border:0;background:none;font:inherit;color:inherit;font-size:20px;padding:0;-webkit-appearance:none;appearance:none;outline:0}
+.presets .money{flex:1;min-width:96px}
+.each{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px;padding:8px 2px 0;border-top:2px dashed #d3b98f;font-size:15px;font-weight:900}
+.each b{font-family:var(--ff);font-weight:700;font-size:21px;color:var(--pine)}
+.glist{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;margin-top:10px}
+.grow{display:flex;align-items:center;gap:6px;min-width:0}
+.grow .gi{flex:none;display:flex;align-items:center;gap:3px;font-family:var(--ff);font-weight:700;font-size:15px;color:var(--muted);width:42px}
+.grow .money{flex:1;height:46px;font-size:18px;padding:0 8px 0 10px}.grow .money input{font-size:18px}
+.sgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 4px;margin-top:10px}
+.sc{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0 5px;border:0;background:none;border-radius:14px;cursor:pointer;touch-action:manipulation;-webkit-appearance:none;appearance:none;font-family:var(--ff);font-weight:700;font-size:13px;color:var(--muted);position:relative}
+.sc .coin{width:48px;height:48px;font-size:11.5px;transition:transform .12s,filter .12s}
+.sc .coin.long{font-size:10px}
+.sc:not(.on) .coin{filter:grayscale(.85) brightness(1.05);opacity:.5;transform:scale(.9)}
+.sc.on{color:var(--ink);background:var(--fzd),rgba(246,207,106,.35);outline:1.5px dashed var(--honey);outline-offset:-2px}
+.sc .ck{position:absolute;top:1px;right:9px;display:none}
+.sc.on .ck{display:block}
+.sc:active .coin{transform:scale(.92)}
+.gfrom{text-align:center;font-size:14.5px;line-height:1.35;color:var(--lav);margin:-4px 0 14px}
+.gfrom b{color:var(--gold);font-weight:900}
+.val{font-family:var(--ff);font-weight:700;font-size:14px;padding:1px 8px;border-radius:99px;color:#fff6e4;background:var(--fzl),var(--fzd),var(--pine);outline:1px dashed var(--gold);outline-offset:-2px;white-space:nowrap}
+.fin .fr .val{flex:none;font-size:13px}
+.leftp{margin:6px auto 12px}
+.leftp a{color:var(--gold);font-weight:900}
 </style>
 </head>
 <body class="ph">
@@ -389,7 +438,9 @@ function scrLobby(s,me){
  <div class="crowd stk"><h3>${plural(ps.length,'player')} joined</h3>${ps.map(p=>`<div class="pp${p.id===me.id?' me':''}">${bean(p,40)}<span>${p.id===me.id?'You':esc(p.name)}</span></div>`).join('')}</div>
  ${emoteBar()}
  <button class="linkish sm" data-act="leave">Leave room</button>
- <div class="foot">Every gift is ${money(s.host.perGift)} of real stock, paid by the host.<br>Testnet demo. 12-month moves are demo data.</div>`}
+ <div class="pot"><b>${GIFT_SVG(26)}${plural(giftsOf(s),'gift')}, ${shortMoney(potOf(s))} pot</b></div>
+ ${hasBudget(s)?`<div class="gfrom">${stockLine(s)}</div>`:''}
+ <div class="foot">Real stock, paid by the host. Amounts stay secret until unwrapped.<br>Testnet demo. 12-month moves are demo data.</div>`}
 
 /* ================= phone-hosted game (no TV) ================= */
 const joinURL=()=>`${location.origin}/j/${S?S.code:CODE}`;
@@ -405,6 +456,43 @@ const XSVG=`<svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><
 const SHARE_SVG=`<svg width="34" height="34" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 10H6.5A1.5 1.5 0 0 0 5 11.5v8A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-8A1.5 1.5 0 0 0 17.5 10H16" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 14V3M8.5 6.5 12 3l3.5 3.5" fill="none" stroke="#3a1a45" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const BOT_SVG=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="4" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.8"/><circle cx="9.5" cy="13" r="1.7" fill="#3a1a45"/><circle cx="14.5" cy="13" r="1.7" fill="#3a1a45"/><path d="M12 7V4" stroke="#3a1a45" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="3.2" r="1.5" fill="#c8323e" stroke="#3a1a45" stroke-width="1.2"/></svg>`;
 const shortMoney=v=>money(v).replace('.00','');
+/* ===== host budget helpers ===== */
+const CATALOG=[['NVDA','#76b900'],['AAPL','#e3e6ee'],['TSLA','#ff4a5c'],['GOOGL','#4f8dff'],['AMZN','#ff9f1c'],['META','#2f7bff'],['MSFT','#00a4ef'],['NFLX','#e50914'],['DIS','#113ccf'],['NKE','#f5f5f5'],['COIN','#1652f0'],['AMD','#ed1c24']];
+const hasBudget=s=>!!(s&&s.host&&s.host.mode);     /* older server: no budget settings */
+const potOf=s=>hasBudget(s)?s.host.total:s.host.perGift*(s.phase==='lobby'?s.players.length:s.gifts.length);
+const giftsOf=s=>hasBudget(s)?s.host.giftCount:(s.phase==='lobby'?s.players.length:s.gifts.length);
+const gval=(s,g)=>g&&g.value!=null?g.value:s.host.perGift;
+/* "$10" when every gift is the same, "$5 to $50" otherwise */
+const valRange=s=>{const h=s.host;if(!hasBudget(s)||h.min===h.max)return shortMoney(hasBudget(s)?h.min||h.perGift:h.perGift);return `${shortMoney(h.min)} to ${shortMoney(h.max)}`};
+const stockLine=s=>{const st=s.host&&s.host.stocks;if(!Array.isArray(st)||st.length>=12)return 'Gifts from all 12 stocks';return `Gifts from: <b>${st.map(esc).join(', ')}</b>`};
+const budgetErr=s=>{const N=s.players.length,G=giftsOf(s);if(G<N){const k=N-G;return `Add ${plural(k,'more gift')} or remove players`}if(hasBudget(s)&&s.host.min<1)return 'Each gift needs at least $1. Raise the pot.';if(hasBudget(s)&&s.host.max>500)return 'Each gift can be $500 max.';return null};
+const drafts={};
+const MINUS=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>`;
+const PLUS=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>`;
+const fmtIn=v=>{const n=+v;return Number.isInteger(n)?String(n):n.toFixed(2)};
+const inVal=(id,v)=>drafts[id]!=null?drafts[id]:fmtIn(v);
+function budgetCard(s){const h=s.host,N=s.players.length,G=h.giftCount,auto=h.gifts==null,custom=h.mode==='custom',pick=Array.isArray(h.stocks);
+ const extra=G-N;
+ const gnote=G<N?`<div class="bnote warn">Add ${plural(N-G,'more gift')} or remove players</div>`:auto?`<div class="bnote">One gift per player. It follows the guest list.</div>`:extra>0?`<div class="bnote">${plural(extra,'extra gift')} ${extra===1?'goes':'go'} back to you if nobody opens ${extra===1?'it':'them'}.</div>`:'';
+ const even=`<div class="presets">${[30,60,100].map(v=>`<button class="chip${h.setTotal===v?' on':''}" data-act="total" data-v="${v}">$${v}</button>`).join('')}<label class="money" aria-label="Total pot in dollars">$<input id="totin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(inVal('totin',h.total))}"></label></div>
+  <div class="each"><span>${G?(h.min===h.max?'Each gift':'About'):'Each gift'}</span><b>${G?(h.min===h.max?shortMoney(h.min):money(h.each)+' each'):'$0'}</b></div>`;
+ const list=(h.amounts||[]).slice(0,G).map((v,i)=>`<div class="grow"><span class="gi">${GIFT_SVG(18)}${i+1}</span><label class="money" aria-label="Gift ${i+1} amount in dollars">$<input id="amt${i}" data-i="${i}" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(inVal('amt'+i,v))}"></label></div>`).join('');
+ const cust=`<div class="presets"><span class="pk">FILL ALL</span>${[5,10,25,50].map(v=>`<button class="chip" data-act="fillall" data-v="${v}">$${v}</button>`).join('')}</div><div class="glist">${list}</div>
+  <div class="each"><span>Total pot</span><b>${shortMoney(h.total)}</b></div>`;
+ const picked=pick?h.stocks:[];
+ const grid=pick?`<div class="sgrid">${CATALOG.map(([t,c])=>`<button class="sc${picked.includes(t)?' on':''}" data-act="stock" data-t="${t}" aria-pressed="${picked.includes(t)}">${coin({ticker:t,col:c})}<span>${t}</span><span class="ck">${CHECK}</span></button>`).join('')}</div>
+  <div class="bnote">${plural(picked.length,'stock')} picked${h.repeats?'. Some gifts will repeat.':''}</div>`:`<div class="bnote">Gifts are drawn from all 12 stocks.</div>`;
+ return `<div class="bud stk"><h3>Gifts and budget</h3>
+ <div class="bl">NUMBER OF GIFTS</div>
+ <div class="stepr"><button class="stp" data-act="gstep" data-d="-1"${G<=Math.max(3,0)?' disabled':''} aria-label="One gift less">${MINUS}</button><div class="sv"><b>${G}</b><small>${G===1?'gift':'gifts'}</small></div><button class="stp" data-act="gstep" data-d="1"${G>=12?' disabled':''} aria-label="One gift more">${PLUS}</button><button class="chip${auto?' on':''}" data-act="gauto">Match players</button></div>
+ ${gnote}
+ <div class="bl">BUDGET</div>
+ <div class="seg"><button class="${custom?'':'on'}" data-act="mode" data-m="even">Split evenly</button><button class="${custom?'on':''}" data-act="mode" data-m="custom">Set each gift</button></div>
+ ${custom?cust:even}
+ <div class="bl">STOCKS</div>
+ <div class="seg"><button class="${pick?'':'on'}" data-act="stocks" data-m="all">All stocks</button><button class="${pick?'on':''}" data-act="stocks" data-m="pick">Pick stocks</button></div>
+ ${grid}
+ <div class="bnote">Amounts stay secret until each gift is unwrapped.</div></div>`}
 function hostGone(){if(!PH()||amHost())return '';const h=P(S.hostPid);if(!h||h.connected!==false)return '';return `<div class="pill honey"><span class="dots"><i></i><i></i><i></i></span>Host is reconnecting...</div>`}
 /* everyone at the table in turn order, with the coin they hold */
 function table(s,me){
@@ -430,23 +518,24 @@ function scrCreate(){
 function scrHostLobby(s,me){
  const ps=s.players,N=ps.length,url=joinURL(),img=qrImg(url),pg=s.host.perGift;
  const rows=ps.map(p=>`<div class="pr">${bean(p,38)}<span class="pn">${p.id===me.id?'You':esc(p.name)}${p.us?'<small>US</small>':''}</span>${p.id===s.hostPid?'<span class="ptag">HOST</span>':p.bot?'<span class="ptag bot">BOT</span>':''}${p.id!==s.hostPid?`<button class="kick" data-act="kick" data-pid="${esc(p.id)}" aria-label="Remove ${esc(p.name)}">${XSVG}</button>`:''}</div>`).join('');
- const fillTo=N<6?6:Math.min(12,N+2);
+ const fillTo=N<6?6:Math.min(12,N+2),G=giftsOf(s),be=N>=3?budgetErr(s):null;
  return head(me,`Room ${esc(s.code)} · you are the host`)+`<h1>You're the <em>host!</em></h1><div class="sub">Invite the family. Everyone plays on their own phone.</div>
  <div class="invite stk"><div class="ir"><div class="cotton">${img?`<img src="${img}" alt="QR code to join room ${esc(s.code)}">`:'<div class="qph">QR loading</div>'}</div>
   <div style="min-width:0"><div class="k">ROOM CODE</div><div class="code" id="bigcode">${esc(s.code)}</div><div class="u">${esc(url.replace(/^https?:\/\//,''))}</div></div></div>
   <div class="ib"><button class="btn" data-act="share">${SHARE_SVG}<span><b>SHARE INVITE</b></span></button><button class="chip" data-act="copy">Copy link</button></div></div>
  <div class="plist stk"><h3>${plural(N,'player')} in the room</h3>${rows}
   <div class="botrow"><button class="chip honey" data-act="addBot"${N>=12?' disabled':''}>${BOT_SVG}Add a bot</button><button class="chip honey" data-act="fill" data-n="${fillTo}"${N>=12?' disabled':''}>${BOT_SVG}Fill with bots</button></div></div>
- <div class="pot"><b>${GIFT_SVG(26)}${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot</b><br>Testnet demo. You fund it, players pay nothing.</div>
- <button class="btn" data-act="start"${N<3||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':`${plural(N,'player')}, ${plural(N,'gift')}`}</small></span></button>
- ${N<3?`<div class="hint">Need ${3-N} more to start. Share the invite or add a bot.</div>`:''}
+ ${hasBudget(s)?budgetCard(s):''}
+ <div class="pot"><b>${GIFT_SVG(26)}${hasBudget(s)?`${plural(G,'gift')}, ${shortMoney(potOf(s))} pot`:`${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot`}</b><br>Testnet demo. You fund it, players pay nothing.</div>
+ <button class="btn" data-act="start"${N<3||be||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':be?'Check the gifts':`${plural(N,'player')}, ${plural(G,'gift')}, ${shortMoney(potOf(s))}`}</small></span></button>
+ ${N<3?`<div class="hint">Need ${3-N} more to start. Share the invite or add a bot.</div>`:be?`<div class="hint">${esc(be)}</div>`:''}
  <div class="tvlink">Got a TV? Open this on it to show the same room:<br><a href="/?tv=${esc(s.code)}" target="_blank" rel="noopener">${esc(location.host)}/?tv=${esc(s.code)}</a></div>
  <button class="linkish sm" data-act="leave">Close room</button>
  <div class="foot">Testnet demo. 12-month moves are demo data.</div>`}
 
 function finale(s,me){
  const rows=s.order.map(id=>{const p=P(id);const g=s.gifts.find(x=>x.owner===id);if(!p)return null;return {p,g}}).filter(Boolean).sort((a,b)=>((b.g&&b.g.ret)||0)-((a.g&&a.g.ret)||0));
- return `<div class="fin stk"><h3>Everyone's a stockholder!</h3>${rows.map(({p,g})=>`<div class="fr${p.id===me.id?' me':''}">${g?coin(g):GIFT_SVG(34)}<span class="fn">${p.id===me.id?'You':esc(p.name)}</span>${g?`<span class="ft">${esc(g.ticker)}</span>${pct(g.ret).replace(' 1Y','')}`:''}</div>`).join('')}<div class="fl2">Last 12 months. Demo data.</div></div>`}
+ return `<div class="fin stk"><h3>Everyone's a stockholder!</h3>${rows.map(({p,g})=>`<div class="fr${p.id===me.id?' me':''}">${g?coin(g):GIFT_SVG(34)}<span class="fn">${p.id===me.id?'You':esc(p.name)}</span>${g?`<span class="val">${shortMoney(gval(s,g))}</span><span class="ft">${esc(g.ticker)}</span>${pct(g.ret).replace(' 1Y','')}`:''}</div>`).join('')}<div class="fl2">Last 12 months. Demo data.</div></div>`}
 
 function lastAction(s){for(let i=s.events.length-1;i>=0;i--){const e=s.events[i];if(e.type==='steal'||e.type==='unwrap'||e.type==='start')return e}return null}
 
@@ -457,16 +546,16 @@ function scrTurn(s,me){
  opts.sort((a,b)=>(a.locked-b.locked)||((a.id===s.noStealBack)-(b.id===s.noStealBack))||(b.ret-a.ret));
  const rows=opts.map(g=>{const ow=P(g.owner)||{name:'?'};const nsb=g.id===s.noStealBack;const off=nsb||g.locked;
   const who=nsb?`<span class="nm">${esc(ow.name)} just took it</span>`:`${bean(ow,20)}<span class="nm">${esc(ow.name)}</span> ${pips(g.steals,s.maxSteals)}`;
-  return `<div class="g stk ${off?'off':''}">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}${pct(g.ret)}</div><div class="ow">${who}</div></div>
+  return `<div class="g stk ${off?'off':''}">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}<span class="val">${shortMoney(gval(s,g))}</span>${pct(g.ret)}</div><div class="ow">${who}</div></div>
   ${off?`<div class="steal">${nsb?'No steal-back<br>this turn':'Locked'}</div>`:`<button class="steal" data-act="steal" data-gift="${g.id}"${pending?' disabled':''} aria-label="Steal ${esc(g.ticker)} from ${esc(ow.name)}">${hand(20)}STEAL</button>`}</div>`}).join('');
  const h1=robbed?`${esc(nm(la.pid))} yoinked your <em>${esc(la.ticker)}!</em>`:`Your <em>turn!</em>`;
  const can=opts.some(g=>!g.locked&&g.id!==s.noStealBack);
  const sub=robbed?(can?'Revenge time. Unwrap a mystery gift or rob somebody else.':'Revenge time. Nothing else to rob yet, so unwrap a mystery gift.'):can?'Unwrap a mystery gift or steal one you like.':'Nothing to steal yet. Go unwrap a mystery gift!';
  return head(me,`Turn ${s.round} of ${s.total} · your pick`,true)+hostGone()+`<h1 class="${Date.now()<shakeUntil?'shake':''}">${h1}</h1><div class="sub">${sub}</div>
- ${wrapped.length?`<div style="margin-top:14px"><button class="btn" data-act="unwrap" data-gift="${wrapped[0].id}"${pending?' disabled':''}>${GIFT_SVG(44)}<span><b>UNWRAP A GIFT</b><small>${wrapped.length} still wrapped · ${money(s.host.perGift).replace('.00','')} of mystery stock</small></span></button></div>`:''}
+ ${wrapped.length?`<div style="margin-top:14px"><button class="btn" data-act="unwrap" data-gift="${wrapped[0].id}"${pending?' disabled':''}>${GIFT_SVG(44)}<span><b>UNWRAP A GIFT</b><small>${wrapped.length} still wrapped · ${valRange(s)} of mystery stock</small></span></button></div>`:''}
  ${opts.length?`<div class="or">${!can?'UP FOR GRABS LATER':wrapped.length?'OR STEAL ONE':'STEAL ONE'}</div><div class="list">${rows}</div>`:''}
  ${PH()?table(s,me):''}
- <div class="foot">Every gift is ${money(s.host.perGift).replace('.00','')} of real stock. ${s.maxSteals} steals and a gift locks.<br>Final values lock at the Jan 4 market open. 12-month moves are demo data.</div>`}
+ <div class="foot">${s.host.min===s.host.max||!hasBudget(s)?`Every gift is ${valRange(s)} of real stock.`:`Gifts are worth ${valRange(s)} of real stock.`} ${s.maxSteals} steals and a gift locks.<br>Final values lock at the Jan 4 market open. 12-month moves are demo data.</div>`}
 
 function scrHold(s,me,g){
  const left=Math.max(0,s.maxSteals-g.steals);const chooser=nm(s.chooser);
@@ -480,7 +569,7 @@ function scrHold(s,me,g){
  return head(me,`Holding · ${esc(chooser)} is picking`)+hostGone()+`<h1>${h1}</h1><div class="sub">${sub}</div>
  <div class="stage"><div class="rays"></div>${coin(g,1,!g.locked&&g.steals>=s.maxSteals-1)}<div class="peek">${bean(me,92)}</div></div>
  <div class="meter stk"><div class="slots">${slots}</div><div class="tx">${mt}</div></div>
- <div class="stat"><div class="stk"><b>${money(s.host.perGift)}</b><span>GIFT VALUE</span></div><div class="stk"><b class="${g.ret>=0?'up':'dn'}"><i class="tri ${g.ret>=0?'up':'dn'}" style="border-width:8px;${g.ret>=0?'border-bottom-width:14px':'border-top-width:14px'}"></i> ${Math.abs(g.ret)}%</b><span>LAST 12 MONTHS</span></div></div>
+ <div class="stat"><div class="stk"><b>${money(gval(s,g))}</b><span>GIFT VALUE</span></div><div class="stk"><b class="${g.ret>=0?'up':'dn'}"><i class="tri ${g.ret>=0?'up':'dn'}" style="border-width:8px;${g.ret>=0?'border-bottom-width:14px':'border-top-width:14px'}"></i> ${Math.abs(g.ret)}%</b><span>LAST 12 MONTHS</span></div></div>
  <div class="note">${SHIELD}<span>${note}</span></div>
  ${PH()?table(s,me):''}
  ${emoteBar()}
@@ -491,7 +580,7 @@ function upIn(s,me){const done=new Set(s.gifts.filter(g=>g.owner).map(g=>g.owner
 function scrWait(s,me){
  const ch=P(s.chooser)||{name:'Someone'};const k=upIn(s,me);
  const opened=s.gifts.filter(g=>g.open).sort((a,b)=>b.ret-a.ret);const wrapped=s.gifts.filter(g=>!g.open).length;
- const rows=opened.map(g=>{const ow=P(g.owner)||{name:'?'};return `<div class="g stk">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}${pct(g.ret)}</div><div class="ow">${bean(ow,20)}<span class="nm">${esc(ow.name)}</span> ${pips(g.steals,s.maxSteals)}</div></div>${g.locked?'<span class="lockt">LOCKED</span>':''}</div>`}).join('');
+ const rows=opened.map(g=>{const ow=P(g.owner)||{name:'?'};return `<div class="g stk">${coin(g)}<div class="info"><div class="tk">${esc(g.ticker)}<span class="val">${shortMoney(gval(s,g))}</span>${pct(g.ret)}</div><div class="ow">${bean(ow,20)}<span class="nm">${esc(ow.name)}</span> ${pips(g.steals,s.maxSteals)}</div></div>${g.locked?'<span class="lockt">LOCKED</span>':''}</div>`}).join('');
  return head(me,`Waiting · turn ${s.round} of ${s.total}`)+hostGone()+`<h1><em>${esc(ch.name)}</em> is picking</h1><div class="sub">Unwrap or steal? The suspense is unbearable.</div>
  <div class="stage sm"><div class="rays"></div><div class="center-bean">${bean(ch,112)}</div></div>
  <div class="pill pine">${k===1?'You are up next!':k?`You are up in ${k} turns`:'Hang tight, your turn is coming'}</div>
@@ -503,10 +592,12 @@ function scrWait(s,me){
 
 const claimKey=()=>{const k=(S&&S.order||[]).join()+'|'+(S&&S.gifts||[]).map(g=>g.ticker||'').join();let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return `sj_claimed_${CODE}_${pid}_${(h>>>0).toString(36)}`};
 function funny(g){if(g.locked)return 'Three steals deep. Nobody can touch it now.';if(g.steals===0)return 'Nobody dared to steal it from you.';if(g.ret<0)return 'It went down this year. Only one way to go from here, right?';if(g.ret>=30)return 'Big mover. Everyone at this table is jealous.';return 'Smart pick. Or pure luck. We will never know.'}
+function leftoverPill(s){const n=s.leftover||0;if(!n)return '';const r=s.host&&s.host.returned;const l=r&&r.status==='done'&&r.gifts&&r.gifts[0]&&r.gifts[0].url;
+ return `<div class="pill leftp">${GIFT_SVG(22)}<span>${n===1?'1 unopened gift goes':`${n} unopened gifts go`} back to the host${r&&r.status==='done'?(l?`. <a href="${esc(l)}" target="_blank" rel="noopener">Returned</a>`:'. Returned'):''}</span></div>`}
 function scrEnd(s,me,g){
  const cf=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#f6cf6a','#c8323e','#2c8a4a','#59c8ff','#fbf1d8','#ff7ab8'][i%6]};animation-duration:${3+(i%5)*.7}s;animation-delay:${-(i%7)*.6}s"></i>`).join('');
  const opened=s.gifts.filter(x=>x.open).length;
- const tail=PH()?finale(s,me)+(amHost()?`<button class="btn again" data-act="again"${hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>PLAY AGAIN</b><small>Same players, fresh gifts</small></span></button>`:`<div class="pill pine">${esc(nm(s.hostPid))} can start another round</div>`):'';
+ const tail=leftoverPill(s)+(PH()?finale(s,me)+(amHost()?`<button class="btn again" data-act="again"${hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>PLAY AGAIN</b><small>Same players, fresh gifts</small></span></button>`:`<div class="pill pine">${esc(nm(s.hostPid))} can start another round</div>`):'');
  if(!g)return `<div class="confetti">${cf}</div>`+head(me,'Game over')+hostGone()+`<h1>That's a <em>wrap!</em></h1><div class="sub">${PH()?'Thanks for playing. Here is the final table.':'Thanks for playing. Check the TV for the final table.'}</div>${tail}<a class="linkish" href="/">Back to menu</a>`;
  const us=false;const claimed=LS.get(claimKey())==='1';const onc=chainOn(s);const cl=me.claim||myClaim;
  const action=onc?chainAction(s,me,g,cl)
@@ -516,7 +607,7 @@ function scrEnd(s,me,g){
  `<h1>You're taking home <em>${esc(g.ticker)}!</em></h1><div class="sub">${funny(g)}</div>
  <div class="stage" style="height:206px"><div class="rays"></div>${coin(g,1)}<div class="peek">${bean(me,88)}</div></div>
  <div class="tagcard stk">
-  <div class="row"><span>Your gift</span><span>${money(s.host.perGift)} of ${esc(g.ticker)}</span></div>
+  <div class="row"><span>Your gift</span><span>${money(gval(s,g))} of ${esc(g.ticker)}</span></div>
   <div class="row"><span>Gifted by</span><span>${esc(s.host.name||'Host')} (host)</span></div>
   <div class="row"${potLink(s)?'':' style="border:none"'}><span>Fee</span><span>$0.00 paid by host</span></div>${potLink(s)?`<div class="row potl" style="border:none"><span>Pot</span><span>${potLink(s)}</span></div>`:''}</div>
  ${action}
@@ -570,7 +661,7 @@ function view(){
  VK='wait';return scrWait(S,me);
 }
 /* only jump to the top when the screen itself changes, not on every table update */
-function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){const fa=document.activeElement&&document.activeElement.id==='addrin';app.innerHTML=h;lastHtml=h;if(fa){const i=$('#addrin');if(i){i.focus();i.setSelectionRange(i.value.length,i.value.length)}}if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
+function render(){const h=view();if(h==null)return;app.classList.toggle('busy',pending);if(h!==lastHtml){const ae=document.activeElement,fa=ae&&ae.tagName==='INPUT'&&ae.id&&app.contains(ae)?ae.id:null,sel=fa?[ae.selectionStart,ae.selectionEnd]:null;app.innerHTML=h;lastHtml=h;if(fa){const i=document.getElementById(fa);if(i){i.focus();try{i.setSelectionRange(sel[0]??i.value.length,sel[1]??i.value.length)}catch(x){}}}if(VK!==lastVK){window.scrollTo({top:0});lastVK=VK}}tickTimer()}
 function tickTimer(){const t=$('#timer');if(!t||!S)return;const ms=Math.max(0,deadline-Date.now());const sec=Math.ceil(ms/1000);
  const n=Math.ceil(ms/(S.turnMs||30000)*20);if(t.dataset.n!=n){$('#tring').innerHTML=ringS(n,20);t.dataset.n=n}
  $('#tnum').textContent=sec;t.classList.toggle('low',sec<=5)}
@@ -629,6 +720,15 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
   const msg=act==='kick'?{t:'kick',pid:b.dataset.pid}:act==='fill'?{t:'fillBots',n:+b.dataset.n||6}:{t:act};
   if(send(msg)&&(act==='start'||act==='again')){hostBusy=true;lastHtml='';render()}}
  else if(act==='leave'){if(amHost()&&!confirm('Close this room for everyone?'))return;send({t:'leave'});fatal=true;try{LS.set('sj_pid_'+CODE,'')}catch(x){}setTimeout(()=>{try{ws&&ws.close()}catch(x){}location.href='/'},150)}
+ else if(['gstep','gauto','mode','total','fillall','stock','stocks'].includes(act)){if(!amHost()||!S||!hasBudget(S))return;const h=S.host;let m=null;
+  if(act==='gstep')m={gifts:Math.max(3,Math.min(12,h.giftCount+(+b.dataset.d)))};
+  else if(act==='gauto')m={gifts:null};
+  else if(act==='mode'){if(h.mode!==b.dataset.m)m={mode:b.dataset.m}}
+  else if(act==='total'){m={mode:'even',total:+b.dataset.v};delete drafts.totin}
+  else if(act==='fillall'){m={amounts:Array(Math.max(h.giftCount,3)).fill(+b.dataset.v)};for(const k in drafts)if(k.startsWith('amt'))delete drafts[k]}
+  else if(act==='stocks'){if(b.dataset.m==='all'){if(Array.isArray(h.stocks))m={stocks:'all'}}else if(!Array.isArray(h.stocks))m={stocks:CATALOG.map(c=>c[0])}}
+  else if(act==='stock'){const cur=Array.isArray(h.stocks)?h.stocks.slice():CATALOG.map(c=>c[0]);const t=b.dataset.t;const nx=cur.includes(t)?cur.filter(x=>x!==t):cur.concat(t);if(!nx.length){toast('Pick at least 1 stock');return}m={stocks:nx}}
+  if(m)send({t:'host',...m})}
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
  else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}
@@ -637,7 +737,15 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
  else if(act==='claim'){if(claiming)return;claiming=true;render();const r=await claim().catch(()=>({ok:false}));claiming=false;if(r&&r.ok)LS.set(claimKey(),'1');else toast('Claim failed. Try again.');render()}
 });
 
-app.addEventListener('input',e=>{if(e.target.id==='addrin')addrVal=e.target.value});
+app.addEventListener('input',e=>{if(e.target.id==='addrin')addrVal=e.target.value;else if(e.target.id==='totin'||/^amt\d+$/.test(e.target.id))drafts[e.target.id]=e.target.value});
+/* budget inputs commit on change (blur or Enter), so typing never re-renders the screen */
+app.addEventListener('change',e=>{const id=e.target.id;if(!S||!amHost()||!hasBudget(S))return;
+ if(id!=='totin'&&!/^amt\d+$/.test(id))return;
+ const v=parseFloat(String(e.target.value).replace(/[^0-9.]/g,''));delete drafts[id];
+ if(!(v>0)){toast('Type an amount in dollars');lastHtml='';render();return}
+ if(id==='totin')send({t:'host',mode:'even',total:v});
+ else{const a=S.host.amounts.slice(0,S.host.giftCount);a[+e.target.dataset.i]=v;send({t:'host',amounts:a})}});
+app.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='totin'||/^amt\d+$/.test(e.target.id))){e.preventDefault();e.target.blur()}});
 app.addEventListener('keydown',e=>{if(e.target.id==='addrin'&&e.key==='Enter'){e.preventDefault();const b=document.querySelector('[data-act="claimaddr"]');if(b)b.click()}});
 
 /* ================= invite sharing (host) ================= */
@@ -654,7 +762,7 @@ const STAR='polygon('+Array.from({length:24},(_,i)=>{const a=i/24*Math.PI*2,r=i%
 function queueEv(ev,prev){if(!['unwrap','steal','start'].includes(ev.type))return;const k=(S&&S.code)+':'+ev.id;if(shownEv.has(k))return;shownEv.add(k);
  const g=S.gifts.find(x=>x.id===ev.gift)||{ticker:ev.ticker||'?',col:'#888',ret:0};const who=id=>id===pid?'You':nm(id);
  if(ev.type==='start'){const f=P(S.chooser);evQ.push({cls:'f-honey',ic:GIFT_SVG(48),b:`The swap is <em>on!</em>`,sm:`${f?(f.id===pid?'You go':esc(f.name)+' goes'):'Someone goes'} first. Good luck.`})}
- if(ev.type==='unwrap')evQ.push({cls:'',ic:`<div class="ic rv"><span class="gf">${GIFT_SVG(48)}</span>${coin(g)}</div>`,b:`${esc(who(ev.pid))} unwrapped <em>${esc(g.ticker)}</em>`,sm:`${pct(g.ret)} <span>${esc(g.name||'')}</span>`,seat:ev.pid});
+ if(ev.type==='unwrap')evQ.push({cls:'',ic:`<div class="ic rv"><span class="gf">${GIFT_SVG(48)}</span>${coin(g)}</div>`,b:`${esc(who(ev.pid))} unwrapped <em>${esc(g.ticker)}</em>`,sm:`<span class="val">${shortMoney(gval(S,g))}</span> ${pct(g.ret)} <span>${esc(g.name||'')}</span>`,seat:ev.pid});
  if(ev.type==='steal'){evQ.push({cls:'f-red yo',ic:`<div class="ic sw">${coin(g)}</div>`,b:`${esc(who(ev.pid))} stole <em>${esc(g.ticker)}</em> from ${ev.from===pid?'you':esc(nm(ev.from))}!`,sm:ev.from===pid?'Your turn to get revenge.':`${esc(who(ev.from))} picks next.`,yk:1,seat:ev.pid});
   if(ev.locked)evQ.push({cls:'f-pine',ic:`<div class="ic">${coin(g)}</div>`,b:`Locked! ${esc(who(ev.pid))} ${ev.pid===pid?'keep':'keeps'} <em>${esc(g.ticker)}</em>`,sm:'Three steals. Nobody can touch it now.',seat:ev.pid})}
  while(evQ.length>3)evQ.shift();

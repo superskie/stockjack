@@ -105,7 +105,8 @@ assert(G.setHost(k, { stocks: ['NVDA', 'FAKE'] }).err === 'Unknown stock FAKE' &
 assert(G.setHost(k, { stocks: [] }).err === 'Pick at least 1 stock', 'empty pick rejected');
 G.setHost(k, { stocks: ['tsla', 'NVDA', 'NVDA'] });
 assert(JSON.stringify(G.hostView(k).stocks) === '["NVDA","TSLA"]', 'pick normalized ' + G.hostView(k).stocks);
-G.setHost(k, { stocks: G.FAMILY }); assert(G.hostView(k).stocks === 'all', 'picking all 12 = all');
+G.setHost(k, { stocks: G.FAMILY }); assert(G.hostView(k).stocks.length === 12 && G.stockPool(k).length === 12, 'picking all 12 stays a pick');
+G.setHost(k, { stocks: 'all' }); assert(G.hostView(k).stocks === 'all', 'back to all');
 G.setHost(k, { stocks: ['AAPL'], gifts: 5 });
 assert(G.hostView(k).repeats && G.start(k, 0).ok && k.gifts.every(g => g.ticker === 'AAPL'), '1 stock, 5 gifts: all AAPL');
 // old saved room (no per-gift values) still renders
