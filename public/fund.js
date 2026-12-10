@@ -7,13 +7,22 @@
  * Flow: Connect wallet (Base Account passkey, or any injected EIP-1193 wallet) -> server tops the
  * wallet up with test USDC and a little gas -> the wallet sends approve + openPot in one batch
  * (wallet_sendCalls, EIP-5792) or as two transactions -> the server sees PotOpened and the game starts.
- * Fallback: "Use a demo pot (sponsored)", clearly labelled as sponsored by Stockjack on testnet. */
+ * Fallback: "Use a demo pot (sponsored)", clearly labelled as sponsored by Stockjack on testnet.
+ * MAINNET (state.net.mainnet, Base 8453): real USDC from the host's wallet, nothing is topped up, no demo pot.
+ * The host ticks the eligibility box first ({t:'fundEligible'}, only then the server releases the plan),
+ * sees the wallet's real USDC balance, and confirms a "This uses real money" step. The approve is for the
+ * exact pot total. A plan older than 5 minutes is re-quoted ({t:'fundReplan'}) before the wallet sends it. */
 (function () {
   'use strict';
   const STEPS = ['planning', 'awaiting', 'preparing', 'ready', 'confirming'];
   const BA_URL = '/vendor/base-account.js'; // vendored single-file ESM bundle of @base-org/account@2.6.0
   let O = { send: () => false, toast: () => {}, isHost: () => false, kind: 'phone' };
   let S = null, plan = null, prov = null, addr = null, walletKind = '', busy = '', localErr = '', root = null, lastHtml = '', txLink = '', cancelBusy = false;
+  let elig = false, confirmOn = false, planAt = 0, planWait = null;
+  const MN = () => !!((S && S.net && S.net.mainnet) || (plan && plan.mainnet));
+  const NETI = () => (S && S.net) || {};
+  const ELIG = "I'm 18+, not a US person, and not in a restricted or sanctioned country";
+  const MFOOT = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const usd = v => '$' + (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2));
   const short = a => a ? a.slice(0, 6) + '...' + a.slice(-4) : '';
@@ -53,6 +62,11 @@
 .sjf .sjf-dots i{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--red);margin:0 2px;animation:sjfd 1.2s infinite}
 .sjf .sjf-dots i:nth-child(2){animation-delay:.2s}.sjf .sjf-dots i:nth-child(3){animation-delay:.4s}
 @keyframes sjfd{40%{transform:translateY(-5px)}}
+.sjf .sjf-el{display:flex;gap:11px;align-items:flex-start;text-align:left;margin:14px 0 2px;padding:12px;border-radius:15px 13px 16px 14px;background:var(--fzd),rgba(246,207,106,.3);outline:1.5px dashed #b9792a;outline-offset:-4px;font-size:15px;line-height:1.3;color:var(--ink);font-weight:900;cursor:pointer}
+.sjf .sjf-el input{flex:none;width:26px;height:26px;margin:0;accent-color:#2c8a4a}
+.sjf .sjf-real{margin:14px 0 0;padding:12px;border-radius:15px 13px 16px 14px;background:var(--fzd),rgba(200,50,62,.12);outline:1.5px dashed rgba(200,50,62,.6);outline-offset:-4px;font-size:15px;line-height:1.35;color:var(--ink);font-weight:900;text-align:left}
+.sjf .sjf-real b{display:block;font-family:var(--ff);font-size:20px;color:var(--red);margin-bottom:3px}
+.sjf .sjf-ft{margin:14px 4px 0;font-size:12px;line-height:1.35;color:var(--muted);font-weight:800}
 .sjf-tv .sjf-back{align-items:center}
 .sjf-tv .sjf{width:min(560px,90vw);padding:28px 30px 24px}
 .sjf-tv .sjf h2{font-size:40px}.sjf-tv .sjf .sjf-amt{font-size:58px}`;
@@ -74,7 +88,47 @@
   const chainOf = s => s && s.host && typeof s.host.chain === 'object' ? s.host.chain : null;
   const step = s => { const c = chainOf(s); return s && s.phase === 'lobby' && c && STEPS.includes(c.status) ? c.status : null; };
 
+  function htmlMain() {
+    const c = chainOf(S), st = step(S), ni = NETI(), total = plan ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0), net = esc((c && c.name) || 'Base');
+    const err = localErr || (c && c.err) || '';
+    const ok = elig || !!ni.hostEligible;
+    const head = `<span class="sjf-k">REAL MONEY POT</span><h2>Fund the pot</h2><div class="sjf-amt">${usd(total)}</div><div class="sjf-sm">${n} wrapped gifts of real stock tokens on ${net}, paid in USDC</div>`;
+    const errH = err ? `<div class="sjf-err" role="alert">${esc(err)}</div>` : '';
+    const foot = `<div class="sjf-ft">${ni.marketOpen === false || (plan && plan.marketOpen === false) ? 'The US market is closed. Prices may differ from the last close.<br>' : ''}${esc(ni.footer || MFOOT)}</div>`;
+    const back = `<button class="sjf-lk" data-f="cancel">Back to the lobby</button>`;
+    const prog = (k) => { const L = [['connect', 'Connect your wallet'], ['top', 'We check your USDC on Base'], ['send', 'Your wallet sends the pot to the escrow'], ['land', 'The pot lands and the swap begins']];
+      const at = { connect: 0, top: 1, send: 2, land: 3 }[k];
+      return `<div class="sjf-prog">${L.map(([id, t], i) => `<div class="sjf-st${i < at ? ' is-ok' : i === at ? ' is-on' : ''}"><i>${i < at ? TICK : ''}</i><span>${t}</span></div>`).join('')}</div>`; };
+    if (st === 'planning') return `<span class="sjf-k">REAL MONEY POT</span><h2>Wrapping the gifts</h2><div class="sjf-sm">Checking live prices and sealing the boxes ${DOTS}</div>`;
+    if (st === 'awaiting') {
+      const b = busy === 'connect', off = b || !ok ? ' disabled' : '';
+      return head + `<div class="sjf-why">${SHIELD}<span>You fund it from your own wallet with real USDC. Gifts sit in the escrow, never with Stockjack. Unopened gifts come back to you.</span></div>
+        <label class="sjf-el"><input type="checkbox" data-f="elig"${ok ? ' checked' : ''}><span>${esc(ni.eligibleText || ELIG)}</span></label>
+        <button class="btn-felt gold" data-f="ba"${off}>${WALLET}<span><b>${b && walletKind === 'ba' ? 'CONNECTING...' : 'CONNECT WALLET'}</b><small>${ok ? 'Base Account with a passkey. Needs USDC and a little ETH on Base' : 'Tick the box above first'}</small></span></button>
+        ${injected() ? `<button class="btn-felt plum" data-f="inj"${off}>${WALLET}<span><b>${b && walletKind === 'inj' ? 'CONNECTING...' : 'BROWSER WALLET'}</b><small>Use the wallet in this browser</small></span></button>` : ''}
+        ${errH}${back}${foot}`;
+    }
+    if (st === 'preparing') return head + prog('top') + `<div class="sjf-sm">Checking the USDC in <b>${esc(short(c.hostAddr))}</b> ${DOTS}</div>` + errH + foot;
+    if (st === 'ready') {
+      const mine = addr && c.hostAddr && addr.toLowerCase() === c.hostAddr.toLowerCase() && prov;
+      const b = busy === 'send', bal = c.hostUsdc != null ? usd(Math.floor(+c.hostUsdc * 100) / 100) : '';
+      const balH = `<div class="sjf-sm">Wallet <b>${esc(short(c.hostAddr))}</b>${bal ? ` holds <b>${bal} USDC</b> on Base.` : ' is ready.'}</div>`;
+      if (mine && (confirmOn || b)) return head + prog('send') + balH + `<div class="sjf-real" role="alert"><b>This uses real money</b>${usd(total)} of real USDC leaves your wallet and buys real stock tokens for ${n} gifts. Claimed gifts belong to the players. Your wallet approves exactly ${usd(total)}, nothing more.</div>
+        <button class="btn-felt gold" data-f="send"${b ? ' disabled' : ''}>${GIFT}<span><b>${b ? 'CHECK YOUR WALLET' : 'YES, SEND ' + usd(total)}</b><small>Approve and send in one go</small></span></button>
+        ${errH}<button class="sjf-lk" data-f="unconfirm">Not yet</button>${foot}`;
+      return head + prog('send') + balH + `
+        ${mine ? `<button class="btn-felt gold" data-f="confirm">${GIFT}<span><b>FUND THE POT</b><small>${usd(total)} of real USDC from your wallet</small></span></button>`
+          : `<button class="btn-felt gold" data-f="ba">${WALLET}<span><b>RECONNECT WALLET</b><small>Base Account, then send the pot</small></span></button>${injected() ? `<button class="btn-felt plum" data-f="inj">${WALLET}<span><b>BROWSER WALLET</b><small>Use the wallet in this browser</small></span></button>` : ''}`}
+        ${errH}${back}${foot}`;
+    }
+    if (st === 'confirming') {
+      const u = (c && c.fundUrl) || txLink;
+      return head + prog('land') + `<div class="sjf-sm">Waiting for ${net} to confirm ${DOTS}${u ? `<br><a href="${esc(u)}" target="_blank" rel="noopener">See the transaction</a>` : ''}</div>` + errH + `<button class="sjf-lk" data-f="cancel">Stuck? Back to the lobby</button>` + foot;
+    }
+    return '';
+  }
   function html() {
+    if (MN()) return htmlMain();
     const c = chainOf(S), st = step(S), total = plan ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0), net = esc((c && c.name) || 'Base Sepolia');
     const err = localErr || (c && c.err) || '';
     const head = `<span class="sjf-k">TESTNET POT</span><h2>Fund the pot</h2><div class="sjf-amt">${usd(total)}</div><div class="sjf-sm">${n} wrapped gifts of test stock on ${net}</div>`;
@@ -122,7 +176,7 @@
 
   /* ---------------- wallets ---------------- */
   async function loadBA(chainId) {
-    if (O.loadBA) { try { return await O.loadBA(); } catch (e) { } }
+    if (O.loadBA) { try { return await O.loadBA(chainId); } catch (e) { } }
     const m = await import(BA_URL);
     return m.createBaseAccountSDK({ appName: 'Stockjack', appChainIds: [chainId || 84532] }).getProvider();
   }
@@ -140,15 +194,17 @@
     if (busy) return;
     busy = 'connect'; walletKind = kind; localErr = ''; render(); lastHtml = ''; render();
     try {
-      const p = kind === 'inj' ? window.ethereum : await loadBA(plan && plan.chainId);
+      const mn = MN();
+      if (mn && !(elig || NETI().hostEligible)) throw new Error('Tick the box first.');
+      const p = kind === 'inj' ? window.ethereum : await loadBA((plan && plan.chainId) || (mn ? 8453 : undefined));
       const accs = await p.request({ method: 'eth_requestAccounts' });
       const a = accs && accs[0];
       if (!a) throw new Error('No account came back. Try again.');
       if (kind === 'inj') await switchChain(p);
       prov = p; addr = a;
-      O.send({ t: 'fundAddr', address: a });
+      O.send(mn ? { t: 'fundAddr', address: a, eligible: true } : { t: 'fundAddr', address: a });
     } catch (e) {
-      localErr = e && e.code === 4001 ? 'No worries. Tap again when you are ready.' : kind === 'ba' ? 'The wallet did not open. Try again or use a demo pot.' : (e && e.message ? String(e.message).slice(0, 140) : 'The wallet did not connect.');
+      localErr = e && e.code === 4001 ? 'No worries. Tap again when you are ready.' : kind === 'ba' ? (MN() ? 'The wallet did not open. Try again.' : 'The wallet did not open. Try again or use a demo pot.') : (e && e.message ? String(e.message).slice(0, 140) : 'The wallet did not connect.');
     }
     busy = ''; lastHtml = ''; render();
   }
@@ -162,6 +218,11 @@
   async function sendCalls() {
     if (busy || !plan || !prov || !addr) return;
     busy = 'send'; localErr = ''; lastHtml = ''; render();
+    if (plan.mainnet && Date.now() > planAt + (plan.ttlMs || 0) - 20000) { // stale prices: ask for a fresh plan first
+      const fresh = new Promise(r => { planWait = r; setTimeout(() => r(false), 20000); });
+      O.send({ t: 'fundReplan' });
+      if (!(await fresh)) { planWait = null; busy = ''; localErr = localErr || 'Could not refresh the prices. Try again.'; lastHtml = ''; render(); return; }
+    }
     const calls = plan.calls.map(c => ({ to: c.to, data: c.data, value: '0x0' }));
     try {
       if (walletKind === 'inj') await switchChain(prov);
@@ -206,6 +267,8 @@
   function onClick(e) {
     const b = e.target.closest('[data-f]'); if (!b || b.disabled) return;
     const f = b.dataset.f;
+    if (f === 'elig') { elig = !!b.checked; localErr = ''; O.send({ t: 'fundEligible', eligible: elig }); lastHtml = ''; render(); return; }
+    if (f === 'confirm' || f === 'unconfirm') { confirmOn = f === 'confirm'; localErr = ''; lastHtml = ''; render(); return; }
     if (f === 'ba' || f === 'inj') connect(f);
     else if (f === 'send') sendCalls();
     else if (f === 'sponsor') { localErr = ''; O.send({ t: 'fundSponsor' }); }
@@ -229,13 +292,13 @@
 
   window.SJFund = {
     init(o) { O = Object.assign(O, o || {}); mount(); render(); },
-    onState(s) { S = s; if (!step(s)) { busy = ''; localErr = ''; if (s && s.phase !== 'lobby') plan = null; } render(); },
+    onState(s) { S = s; if (!step(s)) { busy = ''; localErr = ''; elig = false; confirmOn = false; if (s && s.phase !== 'lobby') plan = null; } render(); },
     onMsg(m) {
       if (!m) return false;
-      if (m.t === 'fundPlan') { plan = m; lastHtml = ''; render(); return true; }
+      if (m.t === 'fundPlan') { plan = m; planAt = Date.now(); if (planWait) { const r = planWait; planWait = null; r(true); } lastHtml = ''; render(); return true; }
       if (m.t === 'fundReady') { localErr = ''; lastHtml = ''; render(); return true; }
       if (m.t === 'cancelTicket') { onCancelTicket(m); return true; }
-      if (m.t === 'error' && !m.fatal && step(S) && O.isHost()) { localErr = m.err; busy = ''; lastHtml = ''; render(); return true; }
+      if (m.t === 'error' && !m.fatal && step(S) && O.isHost()) { localErr = m.err; if (planWait) { const r = planWait; planWait = null; r(false); } busy = ''; lastHtml = ''; render(); return true; }
       return false;
     },
     abort, get open() { return !!(root && root.classList.contains('on')); },
