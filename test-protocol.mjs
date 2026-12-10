@@ -4,7 +4,7 @@ const BASE = process.env.BASE || 'http://localhost:8820';
 const WS = BASE.replace(/^http/, 'ws') + '/ws';
 const open = (q) => new Promise((res, rej) => { const ws = new WebSocket(WS + '?' + q); const st = { ws, last: null, msgs: [] }; ws.on('message', d => { const m = JSON.parse(d); st.msgs.push(m); if (m.t === 'state') st.last = m.s; if (m.t === 'hello') st.hello = m; }); ws.on('open', () => res(st)); ws.on('error', rej); });
 const wait = ms => new Promise(r => setTimeout(r, ms));
-const until = async (f, ms = 8000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(50); } throw new Error('timeout'); };
+const until = async (f, ms = 20000) => { const t = Date.now(); while (Date.now() - t < ms) { if (f()) return true; await wait(50); } throw new Error('timeout'); };
 
 const tv = await open('role=tv');
 await until(() => tv.hello);

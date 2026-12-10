@@ -104,7 +104,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   const funding = new WeakMap(); // room -> Promise<potId>
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const EV = n => ABI.find(x => x.type === 'event' && x.name === n);
-  const STEP = BigInt(+env.LOG_STEP || 2000);
+  const STEP = BigInt(+env.LOG_STEP || 200); // sepolia.base.org caps eth_getLogs at 200 blocks
   /** Escrow logs for an event + indexed args, scanned in chunks from fromBlock (public RPCs cap ranges). */
   async function findLogs(name, args, fromBlock, address = dep.escrow) {
     const latest = await pub.getBlockNumber();
@@ -246,7 +246,7 @@ export async function initChain({ dir, log = console.log } = {}) {
             const r = await pub.getTransactionReceipt({ hash: room._plan.tx }).catch(() => null);
             if (r && r.status !== 'success') { room._plan.tx = null; c.status = 'ready'; c.err = 'The wallet transaction failed. Try again.'; onUpdate(true); }
           }
-        } catch (e) { log('chain: watch error ' + (e.shortMessage || e.message)); }
+        } catch (e) { log('chain: watch error ' + (e.shortMessage || e.message) + (e.details ? ' (' + String(e.details).slice(0, 160) + ')' : '')); }
         await sleep(everyMs);
       }
       throw new Error('Funding timed out. Try again.');
