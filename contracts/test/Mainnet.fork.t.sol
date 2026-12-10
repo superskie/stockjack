@@ -286,4 +286,37 @@ contract MainnetForkTest {
         vm.expectRevert(AeroStockRouter.NoPool.selector);
         esc.openPot(bytes32("X"), st, am, mo);
     }
+
+    /// v5: the host already holds real stock tokens (bought on Aerodrome on the fork) and deposits them.
+    function test_fork_open_tokens_claim_cancel() public {
+        if (!fork) return;
+        vm.prank(host); ERC20(USDC).approve(address(router), type(uint256).max);
+        vm.prank(host); router.swap(TSLA, 6e6, host);
+        vm.prank(host); router.swap(AAPL, 6e6, host);
+        uint256 t = ERC20(TSLA).balanceOf(host); uint256 a = ERC20(AAPL).balanceOf(host);
+        require(t > 0 && a > 0, "host holds stock");
+        vm.prank(host); ERC20(TSLA).approve(address(esc), t);
+        vm.prank(host); ERC20(AAPL).approve(address(esc), a);
+        address[] memory st = new address[](3); uint256[] memory am = new uint256[](3);
+        st[0] = TSLA; am[0] = t / 2; st[1] = AAPL; am[1] = a; st[2] = TSLA; am[2] = t - t / 2;
+        vm.prank(host);
+        uint256 g = gasleft();
+        uint256 id = esc.openPotTokens(bytes32("TOKF"), st, am);
+        emit log_named_uint("openPotTokens(3) gas", g - gasleft());
+        _eq(ERC20(TSLA).balanceOf(host), 0, "host deposited all TSLAc");
+        _eq(ERC20(TSLA).balanceOf(address(esc)), t, "escrow holds TSLAc");
+        StockjackEscrow.Pot memory p = esc.getPot(id);
+        require(p.total > 11e6 && p.total < 13e6, "value ~ $12");
+        esc.claim(id, 1, winner, _sig(ORACLE_PK, id, 1, winner));
+        _eq(ERC20(AAPL).balanceOf(winner), a, "winner got the AAPLc");
+        // over the $10 gift cap in value: refused
+        vm.prank(host); router.swap(AAPL, 12e6, host);
+        uint256 big = ERC20(AAPL).balanceOf(host);
+        vm.prank(host); ERC20(AAPL).approve(address(esc), big);
+        address[] memory s1 = new address[](1); uint256[] memory a1 = new uint256[](1);
+        s1[0] = AAPL; a1[0] = big;
+        vm.prank(host);
+        vm.expectRevert();
+        esc.openPotTokens(bytes32("BIG"), s1, a1);
+    }
 }

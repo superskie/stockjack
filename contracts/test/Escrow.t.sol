@@ -16,6 +16,7 @@ interface Vm {
     function stopPrank() external;
     function expectRevert(bytes4) external;
     function expectRevert(bytes calldata) external;
+    function expectRevert() external;
 }
 
 /// Stock whose transfer returns false instead of reverting (to prove transfers are checked).
@@ -279,7 +280,7 @@ contract EscrowTest {
     }
 
     function test_v4_defaults_and_no_standing_allowance() public {
-        _eq(esc.VERSION(), 4, "version");
+        _eq(esc.VERSION(), 5, "version");
         _eq(esc.maxPot(), 0, "no pot cap by default");
         _eq(esc.maxGift(), 0, "no gift cap by default");
         require(!esc.openPaused() && !esc.allowlistOn(), "switches off by default");
@@ -383,5 +384,70 @@ contract EscrowTest {
         vm.prank(host);
         vm.expectRevert(TestStock.NotMinter.selector);
         nvda.mint(host, 1);
+    }
+
+    /* ---- v5 openPotTokens ---- */
+    function _give(TestStock k, address to, uint256 amt) internal {
+        k.setMinter(address(this)); k.mint(to, amt); k.setMinter(address(router));
+        vm.prank(to); k.approve(address(esc), type(uint256).max);
+    }
+    function _tok3() internal returns (address[] memory st, uint256[] memory am) {
+        _give(nvda, host, 1e18); _give(aapl, host, 1e18);
+        st = new address[](3); am = new uint256[](3);
+        st[0] = address(nvda); st[1] = address(aapl); st[2] = address(nvda);
+        am[0] = uint256(5e6) * 1e18 / 180e6; am[1] = uint256(8e6) * 1e18 / 250e6; am[2] = uint256(2e6) * 1e18 / 180e6;
+    }
+    function test_tokens_open_claim_cancel() public {
+        (address[] memory st, uint256[] memory am) = _tok3();
+        uint256 n0 = nvda.balanceOf(host);
+        vm.prank(host);
+        uint256 id = esc.openPotTokens(bytes32("TOK"), st, am);
+        _eq(esc.getGifts(id).length, 3, "3 gifts");
+        _eq(nvda.balanceOf(address(esc)), am[0] + am[2], "escrow holds nvda");
+        _eq(nvda.balanceOf(host), n0 - am[0] - am[2], "host paid nvda");
+        _eq(usdc.balanceOf(host), 1000e6, "no usdc used");
+        StockjackEscrow.Pot memory p = esc.getPot(id);
+        require(p.total >= 14e6 && p.total <= 15e6, "total ~ $15 value");
+        esc.claim(id, 1, winner, _sig(ORACLE_PK, id, 1, winner));
+        _eq(aapl.balanceOf(winner), am[1], "winner got the deposited aapl");
+        // a second pot can be cancelled back to the host
+        vm.prank(host);
+        uint256 id2 = esc.openPotTokens(bytes32("TOK2"), st, am);
+        uint256 before = nvda.balanceOf(host);
+        bytes memory sig = _csig(ORACLE_PK, id2);
+        vm.prank(host); esc.cancel(id2, sig);
+        _eq(nvda.balanceOf(host), before + am[0] + am[2], "cancel returns tokens");
+    }
+    function test_tokens_caps_and_guards() public {
+        (address[] memory st, uint256[] memory am) = _tok3();
+        esc.setMaxGift(6e6);
+        vm.prank(host);
+        vm.expectRevert(abi.encodeWithSelector(StockjackEscrow.GiftTooBig.selector, uint256(1), uint256(8e6), uint256(6e6)));
+        esc.openPotTokens(bytes32("T"), st, am);
+        esc.setMaxGift(0); esc.setMaxPot(10e6);
+        vm.prank(host);
+        vm.expectRevert(abi.encodeWithSelector(StockjackEscrow.PotTooBig.selector, uint256(15e6), uint256(10e6)));
+        esc.openPotTokens(bytes32("T"), st, am);
+        esc.setMaxPot(0);
+        TestStock rogue = new TestStock(address(this), "Rogue", "RGE", "RGE");
+        rogue.setMinter(address(this)); rogue.mint(host, 1e18);
+        address[] memory st1 = new address[](1); uint256[] memory am1 = new uint256[](1);
+        st1[0] = address(rogue); am1[0] = 1e18;
+        vm.prank(host);
+        vm.expectRevert(); // router cannot price it
+        esc.openPotTokens(bytes32("T"), st1, am1);
+        esc.setOpenPaused(true);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.OpenPaused.selector);
+        esc.openPotTokens(bytes32("T"), st, am);
+        esc.setOpenPaused(false); esc.setAllowlistOn(true);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.HostNotAllowed.selector);
+        esc.openPotTokens(bytes32("T"), st, am);
+        am[0] = 0;
+        esc.setHostAllowed(host, true);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Empty.selector);
+        esc.openPotTokens(bytes32("T"), st, am);
     }
 }

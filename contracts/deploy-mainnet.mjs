@@ -32,7 +32,7 @@ const addrEnv = (n, d) => { const v = process.env[n]; if (!v) return d; if (!isA
 const ORACLE = addrEnv('ORACLE', account.address), RELAYER = addrEnv('RELAYER', account.address), OWNER = addrEnv('OWNER', account.address);
 const HOSTS = (process.env.HOSTS || '').split(',').map(s => s.trim()).filter(Boolean).map(h => { if (!isAddress(h)) throw new Error('bad HOSTS entry ' + h); return getAddress(h); });
 const MAX_POT = BigInt(process.env.MAX_POT || 25_000_000), MAX_GIFT = BigInt(process.env.MAX_GIFT || 10_000_000);
-const ESCROW_VERSION = 4;
+const ESCROW_VERSION = 5;
 
 const pub = createPublicClient({ transport: http(RPC) });
 const chainId = await pub.getChainId();

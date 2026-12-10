@@ -16,11 +16,12 @@ import {IStockRouter} from "./IStockRouter.sol";
 /// approved to the router per pot for the exact total (no standing allowance), and the owner has
 /// safety switches that only ever restrict openPot: maxPot, maxGift, openPaused, host allowlist.
 /// The owner can NOT touch funded gifts: claim, cancel and reclaim have no owner gate or pause.
+/// v5: openPotTokens, the host deposits stock tokens they already hold instead of USDC.
 contract StockjackEscrow is Owned {
     struct Gift { address token; uint256 amount; bool claimed; }
     struct Pot { address host; address oracle; bytes32 room; uint64 createdAt; uint256 total; }
 
-    uint256 public constant VERSION = 4;
+    uint256 public constant VERSION = 5;
     uint256 public constant RECLAIM_AFTER = 14 days;
     bytes32 public constant CLAIM_TYPEHASH = keccak256("Claim(uint256 potId,uint256 giftIdx,address to)");
     bytes32 public constant CANCEL_TYPEHASH = keccak256("Cancel(uint256 potId)");
@@ -125,6 +126,42 @@ contract StockjackEscrow is Owned {
             if (out < minOut[i] || out == 0) revert Slippage(i, out, minOut[i]);
             _gifts[potId].push(Gift(stocks[i], out, false));
             emit GiftFunded(potId, i, stocks[i], out);
+        }
+    }
+
+    /// v5: host deposits stock tokens they already hold (no swap). Gift i is amounts[i] raw units of
+    /// stocks[i], pulled with transferFrom (the escrow books what actually arrived). Only stocks the
+    /// router can price are accepted (that is the stock allowlist). The caps are checked in USDC
+    /// value at the router's spot quote: value_i = amounts[i] * 1e6 / quote(stock, 1e6).
+    /// Pot.total holds that estimated USDC value.
+    function openPotTokens(bytes32 room, address[] calldata stocks, uint256[] calldata amounts)
+        external returns (uint256 potId)
+    {
+        uint256 n = stocks.length;
+        if (n == 0 || amounts.length != n) revert Empty();
+        if (openPaused) revert OpenPaused();
+        if (allowlistOn && !hostAllowed[msg.sender]) revert HostNotAllowed();
+        uint256 total;
+        uint256 mg = maxGift;
+        for (uint256 i; i < n; ++i) {
+            if (amounts[i] == 0) revert Empty();
+            uint256 unit = router.quote(stocks[i], 1e6); // reverts for stocks the router does not know
+            if (unit == 0) revert BadGift();
+            uint256 v = amounts[i] * 1e6 / unit;
+            if (mg != 0 && v > mg) revert GiftTooBig(i, v, mg);
+            total += v;
+        }
+        if (maxPot != 0 && total > maxPot) revert PotTooBig(total, maxPot);
+        potId = ++potCount;
+        _pots[potId] = Pot(msg.sender, oracle, room, uint64(block.timestamp), total);
+        emit PotOpened(potId, room, msg.sender, total, n);
+        for (uint256 i; i < n; ++i) {
+            uint256 before = ERC20(stocks[i]).balanceOf(address(this));
+            _safeTransferFrom(stocks[i], msg.sender, address(this), amounts[i]);
+            uint256 got = ERC20(stocks[i]).balanceOf(address(this)) - before;
+            if (got == 0) revert TransferFailed();
+            _gifts[potId].push(Gift(stocks[i], got, false));
+            emit GiftFunded(potId, i, stocks[i], got);
         }
     }
 
