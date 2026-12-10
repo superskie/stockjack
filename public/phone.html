@@ -445,7 +445,7 @@ function scrLobby(s,me){
 /* ================= phone-hosted game (no TV) ================= */
 const joinURL=()=>`${location.origin}/j/${S?S.code:CODE}`;
 let QRLIB=null,qrCache={};
-function loadQR(){if(QRLIB)return QRLIB;QRLIB=new Promise(res=>{if(typeof window.qrcode==='function')return res(true);const sc=document.createElement('script');sc.src='https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js';sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc)});
+function loadQR(){if(QRLIB)return QRLIB;QRLIB=new Promise(res=>{if(typeof window.qrcode==='function')return res(true);const sc=document.createElement('script');sc.src='/vendor/qrcode/qrcode.js';sc.onload=()=>res(true);sc.onerror=()=>res(false);document.head.appendChild(sc)});
  QRLIB.then(ok=>{if(ok){lastHtml='';render()}});return QRLIB}
 /* real QR as a crisp data URL so re-renders keep the same markup */
 function qrImg(text){if(qrCache[text])return qrCache[text];if(typeof window.qrcode!=='function'){loadQR();return ''}
@@ -630,7 +630,7 @@ function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
   :`<button class="linkish sm" data-act="paste">Paste a wallet address instead</button>`}`}
 let myClaim=null,pasteOpen=false,addrVal='',baP=null,baProv=null;
 /* Base Account SDK: preload when the end screen shows so the passkey popup opens right from the tap */
-function preloadBA(){if(baP)return baP;baP=import('https://esm.sh/@base-org/account@2.6.0').then(m=>{baProv=m.createBaseAccountSDK({appName:'Stockjack',appChainIds:[84532]}).getProvider();return baProv}).catch(e=>{baP=null;throw e});baP.catch(()=>{});return baP}
+function preloadBA(){if(baP)return baP;baP=import('/vendor/base-account.js').then(m=>{baProv=m.createBaseAccountSDK({appName:'Stockjack',appChainIds:[84532]}).getProvider();return baProv}).catch(e=>{baP=null;throw e});baP.catch(()=>{});return baP}
 async function passkeyClaim(){let accs;
  try{const req=baProv?baProv.request({method:'eth_requestAccounts'}):preloadBA().then(p=>p.request({method:'eth_requestAccounts'}));accs=await req}
  catch(e){if(e&&e.code===4001){toast('No worries. Tap again when ready.');return}toast('Passkey sign-in did not open. Paste an address instead.');pasteOpen=true;lastHtml='';render();return}
