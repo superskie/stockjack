@@ -14,6 +14,14 @@ interface Vm {
     function startPrank(address) external;
     function stopPrank() external;
     function expectRevert(bytes4) external;
+    function expectRevert(bytes calldata) external;
+}
+
+/// Stock whose transfer returns false instead of reverting (to prove transfers are checked).
+contract FalseStock {
+    mapping(address => uint256) public balanceOf;
+    function mint(address to, uint256 a) external { balanceOf[to] += a; }
+    function transfer(address, uint256) external pure returns (bool) { return false; }
 }
 
 contract EscrowTest {
@@ -48,8 +56,9 @@ contract EscrowTest {
         st[0] = address(nvda); st[1] = address(aapl); st[2] = address(tsla);
         uint256[] memory am = new uint256[](3);
         am[0] = 10e6; am[1] = 10e6; am[2] = 10e6;
+        uint256[] memory mo = _min(st, am); // before prank: prank applies to the next external call
         vm.prank(host);
-        id = esc.openPot(bytes32("ROOM"), st, am);
+        id = esc.openPot(bytes32("ROOM"), st, am, mo);
     }
 
     /// 6 gifts with uneven amounts [5,10,25,50,5,5] over 3 stocks (repeats allowed)
@@ -57,8 +66,9 @@ contract EscrowTest {
         st = new address[](6); am = new uint256[](6);
         st[0] = address(nvda); st[1] = address(aapl); st[2] = address(tsla); st[3] = address(nvda); st[4] = address(aapl); st[5] = address(tsla);
         am[0] = 5e6; am[1] = 10e6; am[2] = 25e6; am[3] = 50e6; am[4] = 5e6; am[5] = 5e6;
+        uint256[] memory mo = _min(st, am);
         vm.prank(host);
-        id = esc.openPot(bytes32("ROOM6"), st, am);
+        id = esc.openPot(bytes32("ROOM6"), st, am, mo);
     }
 
     function test_open_uneven() public {
@@ -88,11 +98,89 @@ contract EscrowTest {
         uint256[] memory am = new uint256[](1); am[0] = 10e6;
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.Empty.selector);
-        esc.openPot(bytes32("X"), st, am);
+        esc.openPot(bytes32("X"), st, am, new uint256[](2));
         uint256[] memory am2 = new uint256[](2); am2[0] = 10e6; am2[1] = 0;
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.Empty.selector);
-        esc.openPot(bytes32("X"), st, am2);
+        esc.openPot(bytes32("X"), st, am2, new uint256[](2));
+        uint256[] memory am3 = new uint256[](2); am3[0] = 10e6; am3[1] = 10e6;
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Empty.selector);
+        esc.openPot(bytes32("X"), st, am3, new uint256[](1));
+    }
+
+    /// router quote minus 1% (what the server passes)
+    function _min(address[] memory st, uint256[] memory am) internal view returns (uint256[] memory m) {
+        m = new uint256[](st.length);
+        for (uint256 i; i < st.length; ++i) m[i] = router.quote(st[i], am[i]) * 99 / 100;
+    }
+
+    function _csig(uint256 pk, uint256 potId) internal returns (bytes memory) {
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.cancelDigest(potId));
+        return abi.encodePacked(r, s, v);
+    }
+
+    function test_minout_reverts_when_price_moves() public {
+        address[] memory st = new address[](2); st[0] = address(nvda); st[1] = address(aapl);
+        uint256[] memory am = new uint256[](2); am[0] = 10e6; am[1] = 20e6;
+        uint256[] memory mo = _min(st, am);
+        router.setPrice(address(aapl), 300e6); // price jumps 20% after the quote
+        uint256 out = router.quote(address(aapl), 20e6);
+        vm.prank(host);
+        vm.expectRevert(abi.encodeWithSelector(StockjackEscrow.Slippage.selector, uint256(1), out, mo[1]));
+        esc.openPot(bytes32("SLIP"), st, am, mo);
+        _eq(usdc.balanceOf(host), 1000e6, "nothing pulled on revert");
+        router.setPrice(address(aapl), 252e6); // within 1%: fine
+        vm.prank(host);
+        uint256 id = esc.openPot(bytes32("SLIP"), st, am, mo);
+        _eq(esc.getGifts(id).length, 2, "opened within slippage");
+    }
+
+    function test_checked_transfer() public {
+        FalseStock bad = new FalseStock();
+        router.setPrice(address(bad), 100e6);
+        address[] memory st = new address[](1); st[0] = address(bad);
+        uint256[] memory am = new uint256[](1); am[0] = 10e6;
+        uint256[] memory mo = new uint256[](1); mo[0] = 1;
+        vm.prank(host);
+        uint256 id = esc.openPot(bytes32("BAD"), st, am, mo);
+        bytes memory sig = _sig(ORACLE_PK, id, 0, winner);
+        vm.expectRevert(StockjackEscrow.TransferFailed.selector);
+        esc.claim(id, 0, winner, sig);
+        require(!esc.getGift(id, 0).claimed, "not marked claimed when the transfer failed");
+    }
+
+    function test_cancel_before_claims() public {
+        uint256 id = _open();
+        bytes memory sig = _csig(ORACLE_PK, id);
+        vm.prank(winner);
+        vm.expectRevert(StockjackEscrow.NotHost.selector);
+        esc.cancel(id, sig);
+        bytes memory own = _csig(HOST_PK, id);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.BadSig.selector);
+        esc.cancel(id, own); // host cannot sign their own cancel
+        vm.prank(host);
+        esc.cancel(id, sig);
+        require(esc.cancelled(id), "cancelled");
+        _eq(nvda.balanceOf(host), uint256(10e6) * 1e18 / 180e6, "nvda back to host");
+        _eq(aapl.balanceOf(host), uint256(10e6) * 1e18 / 250e6, "aapl back to host");
+        _eq(tsla.balanceOf(host), uint256(10e6) * 1e18 / 400e6, "tsla back to host");
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Cancelled.selector);
+        esc.cancel(id, sig);
+        bytes memory late = _sig(ORACLE_PK, id, 0, winner);
+        vm.expectRevert(StockjackEscrow.AlreadyClaimed.selector);
+        esc.claim(id, 0, winner, late);
+    }
+
+    function test_cancel_blocked_after_a_claim() public {
+        uint256 id = _open();
+        esc.claim(id, 0, winner, _sig(ORACLE_PK, id, 0, winner));
+        bytes memory sig = _csig(ORACLE_PK, id);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.HasClaims.selector);
+        esc.cancel(id, sig);
     }
 
     function _sig(uint256 pk, uint256 potId, uint256 idx, address to) internal returns (bytes memory) {
