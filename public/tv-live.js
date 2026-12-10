@@ -579,7 +579,7 @@ function onHello(m) {
   isHostTv = !!m.host;
   if (m.key) { try { localStorage.setItem('sj_tvkey_' + m.code, m.key); sessionStorage.setItem('sj_tvkey_' + m.code, m.key); } catch {} }
   body.classList.toggle('viewer', !m.host);
-  if (!m.host) $('lhint').textContent = 'Watching. The host runs the game.';
+  if (!m.host && !$('vhint')) { const d = document.createElement('div'); d.id = 'vhint'; d.className = 'hint'; d.textContent = 'Watching. The host runs the game.'; $('hostc').appendChild(d); }
 }
 if (window.SJFund) window.SJFund.init({send: m => send(m), toast: t => connMsg(t, 3), isHost: () => isHostTv && !demo, kind: 'tv'});
 function later() { connMsg('Reconnecting to the room'); setTimeout(connect, Math.min(8000, 500 * 2 ** retry++)); }
