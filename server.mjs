@@ -151,7 +151,7 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
       else if (m.t === 'again') { const old = room; const fresh = G.createRoom(old.code); fresh.host = { ...old.host, funded: false, tx: null, fundTx: null, returned: undefined, chain: G.createRoom('x').host.chain }; for (const p of old.players.filter(p => p.bot || p.connected || p.id === old.hostPid)) G.addPlayer(fresh, p); fresh.hostPid = old.hostPid; entry.room = fresh; }
     } else if (!ws.isTv) {
-      if (m.t === 'unwrap' || m.t === 'steal') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
+      if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
       else if (m.t === 'leave' && pid === room.hostPid && room.phase === 'lobby') {
         // host closes the room from the lobby: tell everyone, drop it
