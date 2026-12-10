@@ -61,6 +61,9 @@ export function marketOpen(now = new Date()) {
 }
 /** minOut slippage on mainnet: 1% while the US market is open, 2% otherwise. */
 export const slippageBps = (open = marketOpen()) => (open ? 100n : 200n);
+/** Extra minOut room for thin mainnet pools (NVDAc: a $10 swap lands ~0.8% under the spot quote). */
+const EXTRA_BPS = { NVDA: 100n };
+const extraBps = t => (process.env.CHAIN_ID === '8453' || +process.env.CHAIN_ID === 8453) ? (EXTRA_BPS[t] || 0n) : 0n;
 /** Shares shown to people: raw token units * uiMultiplier / 1e18, in the token's decimals. */
 export function fmtShares(raw, decimals = 18, mult = WAD) { return formatUnits(BigInt(raw) * BigInt(mult) / WAD, decimals); }
 const usdOf = v => { const n = Number(v) / 1e6; return '$' + (Number.isInteger(n) ? String(n) : n.toFixed(2)); };
@@ -238,7 +241,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     const quotes = await Promise.all(stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, amounts[i]] })));
     const open = MAINNET && marketOpen(), bps = MAINNET ? slippageBps(open) : SLIPPAGE_BPS;
     if (MAINNET && quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
-    const minOut = quotes.map(x => x * (10_000n - bps) / 10_000n);
+    const minOut = quotes.map((x, i) => x * (10_000n - bps - extraBps(gifts[perm[i]].ticker)) / 10_000n);
     const total = amounts.reduce((a, b) => a + b, 0n);
     const roomId = keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
     room._plan = { roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
@@ -255,7 +258,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     const quotes = await Promise.all(p.stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, BigInt(p.amounts[i])] })));
     if (quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
     const open = marketOpen(), bps = slippageBps(open), at = Date.now();
-    Object.assign(p, { minOut: quotes.map(x => String(x * (10_000n - bps) / 10_000n)), quotes: quotes.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
+    Object.assign(p, { minOut: quotes.map((x, i) => String(x * (10_000n - bps - extraBps(p.gifts[p.perm[i]].ticker)) / 10_000n)), quotes: quotes.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
     log(`chain: room ${room.code} plan re-quoted (${open ? 'market open, 1%' : 'market closed, 2%'})`);
     return p;
   }

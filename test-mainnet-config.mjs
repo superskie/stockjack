@@ -92,7 +92,7 @@ for (const usd of [1, 5, 10]) {
     p.stocks.forEach((s, i) => {
       const t = Object.keys(dep.stocks).find(k => dep.stocks[k].address.toLowerCase() === s.toLowerCase());
       const q = BigInt(p.quotes[i]), mo = BigInt(p.minOut[i]), px = usd / (Number(q) / 1e8);
-      const ok = q > 0n && mo === q * (10_000n - bps) / 10_000n && mo < q && px > 20 && px < 3000 && p.expiresAt - p.at === PLAN_TTL_MS;
+      const ok = q > 0n && mo === q * (10_000n - bps - (t === 'NVDA' ? 100n : 0n)) / 10_000n && mo < q && px > 20 && px < 3000 && p.expiresAt - p.at === PLAN_TTL_MS;
       if (!ok) check(false, `quote ${t} $${usd}: q ${q} minOut ${mo} px ${px}`);
       out.push(`${t} ${C.fmtStock(s, q)} sh @$${px.toFixed(2)}`);
     });
