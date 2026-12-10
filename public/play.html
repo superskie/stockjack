@@ -114,7 +114,7 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
  </div>
  <button class="howbtn" id="howbtn" type="button" aria-haspopup="dialog">How it works</button>
 </main>
-<footer>Built on Base. Testnet demo.<br>12-month moves are demo data.</footer>
+<footer><span id="netfoot">Built on Base. Testnet demo.</span><br>12-month moves are demo data.</footer>
 <div class="scrim" id="scrim"></div>
 <div class="sheet stk" id="sheet" role="dialog" aria-modal="true" aria-labelledby="howh">
  <h2 id="howh">How it works</h2>
@@ -124,9 +124,13 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
   <li><span><b>Unwrap or steal</b>On your turn, open a mystery gift or yoink one somebody else opened. 3 steals and a gift locks.</span></li>
   <li><span><b>Claim your stock</b>When everyone holds a gift, claim yours. Fees are paid by the host.</span></li>
  </ol>
- <div class="fine">Testnet: mock stock tokens on Base Sepolia. Unclaimed gifts return to the host after 14 days.</div>
+ <div class="fine"><span id="netfine">Testnet: mock stock tokens on Base Sepolia.</span> Unclaimed gifts return to the host after 14 days.</div>
  <button class="btn small" type="button" id="closeh"><span><b>GOT IT</b></span></button>
 </div>
+<script>
+/* mainnet mode (server on Base 8453): swap the testnet lines for the mainnet notice */
+fetch('/api/chain').then(function(r){return r.json()}).then(function(j){if(!j||!j.mainnet)return;var t=j.footer||'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';document.getElementById('netfoot').textContent=t;document.getElementById('netfine').textContent=t}).catch(function(){});
+</script>
 <script>
 'use strict';
 /* /?tv=CODE: open the big screen for a room hosted from a phone */

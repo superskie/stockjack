@@ -55,6 +55,8 @@ h1 em{font-style:normal;color:var(--yel)}
 .g.off{background:#cfc3e6;box-shadow:none;border-style:dashed}
 .g.off .coin,.g.off .tk{opacity:.55}
 .g.off .steal{background:transparent;box-shadow:none;border:none;color:var(--muted);font-family:"Nunito";font-weight:900;font-size:12.5px;line-height:1.1;text-align:center;min-width:80px}
+.eligbox{display:flex;gap:12px;align-items:flex-start;text-align:left;margin:12px 0 4px;padding:13px 14px;border-radius:16px 13px 17px 14px;background:rgba(246,207,106,.16);outline:1.5px dashed rgba(246,207,106,.8);outline-offset:-4px;font-size:15.5px;line-height:1.3;color:#fff6e4;font-weight:900;cursor:pointer}
+.eligbox input{flex:none;width:28px;height:28px;margin:0;accent-color:#2c8a4a}
 .foot{margin-top:14px;font-size:13px;color:var(--lav);text-align:center;line-height:1.4}
 /* hold / claim stage */
 .stage{display:grid;place-items:center;margin:8px -16px 6px;position:relative;height:236px;overflow:hidden}
@@ -526,7 +528,7 @@ function scrJoin(){
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>JOIN</b><small>No app, no wallet, no money needed</small></span></button>
  </form>
  ${inv?`<button class="linkish sm" type="button" id="othercode">Got a different code?</button>`:''}
- <div class="foot">Players pay nothing. The host funds the gifts.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
+ <div class="foot">Players pay nothing. The host funds the gifts.<br>${NETLINE()} 12-month moves are demo data.</div>`}
 
 /* lobby: pick a character and a bean color (colors are unique per room) */
 const COLN=['Sky','Pink','Honey','Lime','Lilac','Peach','Mint','Coral','Periwinkle','Butter','Orchid','Sage'];
@@ -559,7 +561,7 @@ function scrLobby(s,me){
  ${hasBudget(s)?`<div class="gfrom">${stockLine(s)}</div>`:''}
  ${emoteBar()}
  <button class="linkish sm" data-act="leave">Leave room</button>
- <div class="foot">Stock tokens, paid by the host. Amounts stay secret until unwrapped.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
+ <div class="foot">Stock tokens, paid by the host. Amounts stay secret until unwrapped.<br>${NETLINE()} 12-month moves are demo data.</div>`}
 
 /* ================= phone-hosted game (no TV) ================= */
 const joinURL=()=>`${location.origin}/j/${S?S.code:CODE}`;
@@ -634,7 +636,7 @@ function scrCreate(){
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>CREATE GAME</b><small>You get a code and a QR to share</small></span></button>
  </form>
  <a class="linkish" href="phone">Got a code already? Join a game</a>
- <div class="foot">The host funds the gifts. Players pay nothing.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
+ <div class="foot">The host funds the gifts. Players pay nothing.<br>${NETLINE()} 12-month moves are demo data.</div>`}
 
 function scrHostLobby(s,me){
  const ps=s.players,N=ps.length,url=joinURL(),img=qrImg(url),pg=s.host.perGift;
@@ -648,12 +650,12 @@ function scrHostLobby(s,me){
   <div class="botrow"><button class="chip honey" data-act="addBot"${N>=12?' disabled':''}>${BOT_SVG}Add a bot</button><button class="chip honey" data-act="fill" data-n="${fillTo}"${N>=12?' disabled':''}>${BOT_SVG}Fill with bots</button></div></div>
  ${lookCard(s,me,true)}
  ${hasBudget(s)?budgetCard(s):''}
- <div class="pot"><b>${GIFT_SVG(26)}${hasBudget(s)?`${plural(G,'gift')}, ${shortMoney(potOf(s))} pot`:`${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot`}</b><br>Testnet demo. You fund it, players pay nothing.</div>
+ <div class="pot"><b>${GIFT_SVG(26)}${hasBudget(s)?`${plural(G,'gift')}, ${shortMoney(potOf(s))} pot`:`${shortMoney(pg)} per gift x ${N} = ${shortMoney(pg*N)} pot`}</b><br>${MN()?`Real USDC from your wallet. Players pay nothing.<br>Beta caps: $${NET.caps?NET.caps.maxPot:25} per pot, $${NET.caps?NET.caps.maxGift:10} per gift.`:'Testnet demo. You fund it, players pay nothing.'}</div>
  <div class="sbar"><button class="btn" data-act="start"${N<3||be||hostBusy?' disabled':''}>${GIFT_SVG(44)}<span><b>START THE SWAP</b><small>${N<3?'Need 3 players':be?'Check the gifts':`${plural(N,'player')}, ${plural(G,'gift')}, ${shortMoney(potOf(s))}`}</small></span></button>
  ${N<3?`<div class="hint">Need ${3-N} more to start. Share the invite or add a bot.</div>`:be?`<div class="hint">${esc(be)}</div>`:''}</div>
  <div class="tvlink">Got a TV? Open this on it to show the same room:<br><a href="/?tv=${esc(s.code)}" target="_blank" rel="noopener">${esc(location.host)}/?tv=${esc(s.code)}</a></div>
  <button class="linkish sm" data-act="leave">Close room</button>
- <div class="foot">Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
+ <div class="foot">${NETLINE()} 12-month moves are demo data.</div>`}
 
 /* end-of-game awards (server computes them from the final table and the steal log) */
 const TROPHY=`<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10v4a5 5 0 0 1-10 0z" fill="#fbf1d8" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/><path d="M7 6H4.5a2.5 2.5 0 0 0 3 3M17 6h2.5a2.5 2.5 0 0 1-3 3M12 13v3.5M8.5 20h7l-1-3.5h-5z" fill="none" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
@@ -763,9 +765,16 @@ function scrEnd(s,me,g){
  ${action}
  ${tail}
  <a class="linkish" href="/play">Back to menu</a>
- <div class="foot">Unclaimed gifts return to the host after 14 days. Fees paid by host.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
+ <div class="foot">Unclaimed gifts return to the host after 14 days. Fees paid by host.<br>${NETLINE()} 12-month moves are demo data.</div>`}
 
 /* ===== real claim (chain mode): server relays a gasless claim from the escrow ===== */
+/* network copy: testnet by default, mainnet (Base 8453) when the server says so (/api/chain, state.net) */
+let NET=null;try{NET=JSON.parse(sessionStorage.getItem('sj_net')||'null')}catch(e){}
+const MN=()=>!!(NET&&NET.mainnet);
+const NETLINE=()=>MN()?esc(NET.footer||'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.'):'Testnet: mock stock tokens on Base Sepolia.';
+const ELIGTXT=()=>(NET&&NET.eligibleText)||"I'm 18+, not a US person, and not in a restricted or sanctioned country";
+function setNet(n){if(!n||!!n.mainnet===MN())return;NET=n.mainnet?n:null;try{sessionStorage.setItem('sj_net',JSON.stringify(NET))}catch(e){}lastHtml='';if(typeof render==='function'&&(S||PREVIEW))try{render()}catch(e){}else if(document.querySelector('.foot'))try{showJoin()}catch(e){}}
+let claimElig=false;
 const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
 const shortH=h=>h?h.slice(0,6)+'...'+h.slice(-4):'';
 const fmtAmt=a=>{const n=+a;return n>=1?n.toFixed(3).replace(/\.?0+$/,''):n.toPrecision(3)};
@@ -774,22 +783,23 @@ function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)
 function fundedBy(c){return c.fundedBy==='host'&&c.hostAddr?esc(shortH(c.hostAddr)):c.fundedBy==='sponsor'?'Stockjack (testnet sponsor)':esc(c.name)}
 function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
  if(cl&&cl.status==='done')return `<div class="claimed stk">${CHECK} Claimed on ${net}</div>
-  <div class="rcpt stk"><b>${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
+  <div class="rcpt stk"><b>${MN()?`${esc(fmtAmt(cl.amount))} shares of ${esc(cl.symbol||g.ticker+'c')}`:`${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}`}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
  const busy=claiming||(cl&&cl.status==='pending');
  if(busy)return `<button class="btn gold" disabled>${KEY}<span><b>CLAIMING...</b><small>Sending your stock on ${net}</small></span></button>`;
- return `<div class="ok">${CHECK}Your stock is ready to claim</div><button class="btn gold" data-act="claimpk">${KEY}<span><b>CLAIM WITH PASSKEY</b><small>Free. Base Account on ${net}</small></span></button>
-  ${pasteOpen?`<div class="paste"><input class="txt" id="addrin" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x..." value="${esc(addrVal)}"><button class="btn mid" data-act="claimaddr">${GIFT_SVG(36)}<span><b>SEND IT HERE</b><small>Any Base wallet address</small></span></button></div>`
+ const mn=MN()||!!s.host.chain.mainnet,off=mn&&!claimElig?' disabled':'';
+ return `<div class="ok">${CHECK}Your ${mn?'real stock token':'stock'} is ready to claim</div>${mn?`<label class="eligbox"><input type="checkbox" data-act="celig"${claimElig?' checked':''}><span>${esc(ELIGTXT())}</span></label>`:''}<button class="btn gold" data-act="claimpk"${off}>${KEY}<span><b>CLAIM WITH PASSKEY</b><small>${mn&&!claimElig?'Tick the box above first':`Free. Base Account on ${net}`}</small></span></button>
+  ${pasteOpen?`<div class="paste"><input class="txt" id="addrin" inputmode="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="0x..." value="${esc(addrVal)}"><button class="btn mid" data-act="claimaddr"${off}>${GIFT_SVG(36)}<span><b>SEND IT HERE</b><small>Any Base wallet address</small></span></button></div>`
   :`<button class="linkish sm" data-act="paste">Paste a wallet address instead</button>`}`}
 let myClaim=null,pasteOpen=false,addrVal='',baP=null,baProv=null;
 /* Base Account SDK: preload when the end screen shows so the passkey popup opens right from the tap */
-function preloadBA(){if(baP)return baP;baP=import('/vendor/base-account.js').then(m=>{baProv=m.createBaseAccountSDK({appName:'Stockjack',appChainIds:[84532]}).getProvider();return baProv}).catch(e=>{baP=null;throw e});baP.catch(()=>{});return baP}
+function preloadBA(){if(baP)return baP;baP=import('/vendor/base-account.js').then(m=>{baProv=m.createBaseAccountSDK({appName:'Stockjack',appChainIds:[MN()?8453:84532]}).getProvider();return baProv}).catch(e=>{baP=null;throw e});baP.catch(()=>{});return baP}
 async function passkeyClaim(){let accs;
  try{const req=baProv?baProv.request({method:'eth_requestAccounts'}):preloadBA().then(p=>p.request({method:'eth_requestAccounts'}));accs=await req}
  catch(e){if(e&&e.code===4001){toast('No worries. Tap again when ready.');return}toast('Passkey sign-in did not open. Paste an address instead.');pasteOpen=true;lastHtml='';render();return}
  const a=accs&&accs[0];if(!a){toast('No account came back. Try again.');return}
  return chainClaim(a)}
 async function chainClaim(address){if(claiming)return;claiming=true;lastHtml='';render();
- try{const r=await fetch('/api/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:CODE,pid,key:LS.get('sj_key_'+CODE)||'',address})});const j=await r.json().catch(()=>({}));
+ try{const r=await fetch('/api/claim',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(Object.assign({code:CODE,pid,key:LS.get('sj_key_'+CODE)||'',address},(MN()||(S&&S.host&&S.host.chain&&S.host.chain.mainnet))&&claimElig?{eligible:true}:{}))});const j=await r.json().catch(()=>({}));
   if(j.ok){myClaim={status:'done',to:j.to,tx:j.tx,url:j.url,symbol:j.symbol,amount:j.amount};buzz([60,40,120])}
   else if(j.claim&&j.claim.status==='done')myClaim=j.claim;
   else toast(j.err||'Claim failed. Try again.')}
@@ -848,7 +858,7 @@ function onState(s){
  }
  lastEv=Math.max(lastEv,...s.events.map(e=>e.id),0);
  if(s.phase==='play'&&s.chooser===pid&&(!prev||prev.chooser!==pid||prev.finalSwap!==s.finalSwap)&&!first){buzz([90,50,90]);SFX.play('turn',.55)}
- pending=false;if(window.SJFund)SJFund.onState(s);
+ pending=false;if(s&&s.net)setNet(s.net);if(window.SJFund)SJFund.onState(s);
  if(s.phase==='end'&&chainOn(s)){const me=P(pid);if(me&&!me.us&&!me.claim&&s.gifts.some(x=>x.owner===pid))preloadBA()}
  if(s.phase==='lobby'){myClaim=null;pasteOpen=false;addrVal=''}
  if(pid&&!P(pid)){fatal='You are not in this room anymore. Maybe the host removed you.';LS.del('sj_pid_'+CODE);if(ws)try{ws.close()}catch(e){}}
@@ -900,6 +910,7 @@ app.addEventListener('click',async e=>{const b=e.target.closest('[data-act]');if
  else if(act==='share'){shareInvite()}
  else if(act==='copy'){copyLink()}
  else if(act==='claimpk'){if(claiming)return;if(PREVIEW){toast('Preview mode');return}passkeyClaim()}
+ else if(act==='celig'){claimElig=!!b.checked;lastHtml='';render()}
  else if(act==='paste'){pasteOpen=true;lastHtml='';render();const i=$('#addrin');if(i)i.focus()}
  else if(act==='claimaddr'){const v=(($('#addrin')||{}).value||'').trim();addrVal=v;if(!/^0x[0-9a-fA-F]{40}$/.test(v)){toast('That does not look like a wallet address. It starts with 0x and has 42 characters.');return}if(PREVIEW){toast('Preview mode');return}chainClaim(v)}
  else if(act==='claim'){if(claiming)return;claiming=true;render();await new Promise(r=>setTimeout(r,700));claiming=false;LS.set(claimKey(),'1');render()} /* chain off: testnet demo claim, marked locally */
@@ -974,7 +985,7 @@ async function cardBlob(){
  g.fillStyle='#fff6e4';(log.length?log:[null]).slice(0,Math.floor((lh-84)/46)||1).forEach((l,i)=>{const t=l?`${l.pid===pid?'I':nm(l.pid)} ${l.type==='swap'?'swapped for':'stole'} ${l.ticker} from ${l.from===pid?'me':nm(l.from)}${l.locked?' and locked it':''}`:'No steals. Suspiciously polite family.';g.font=fitFont(g,t,860,32,'900 Spx Nunito');g.fillText(t,CW/2,y2+102+i*46)});
  /* footer */
  g.textAlign='center';g.fillStyle='#f6cf6a';g.font='700 42px Fredoka';g.fillText('Played on Stockjack',CW/2,CH-58);
- g.fillStyle='#ead9f0';g.font='900 24px Nunito';g.fillText('Testnet: mock stock tokens on Base Sepolia',CW/2,CH-22);
+ g.fillStyle='#ead9f0';g.font='900 24px Nunito';g.fillText(MN()?'Real Coinbase tokenized stocks on Base':'Testnet: mock stock tokens on Base Sepolia',CW/2,CH-22);
  return new Promise(r=>cv.toBlob(r,'image/png'))}
 async function shareCard(){if(cardBusy||!S)return;cardBusy=true;lastHtml='';render();
  try{const blob=await cardBlob();const file=new File([blob],`stockjack-${S.code}.png`,{type:'image/png'});
@@ -1091,6 +1102,7 @@ function sample(kind){
 
 /* ================= boot ================= */
 (function boot(){
+ if(!PREVIEW||new URLSearchParams(location.search).has('net'))fetch('/api/chain').then(r=>r.json()).then(j=>{if(j&&j.ok)setNet(j.mainnet?j:{mainnet:false})}).catch(()=>{});
  if(window.SJFund)SJFund.init({send,toast,isHost:amHost,kind:'phone',loadBA:preloadBA});
  if(PREVIEW){document.body.insertAdjacentHTML('beforeend','<div class="demo-tag">preview</div>');
   if(PREVIEW==='join'){showJoin();return}
