@@ -452,7 +452,7 @@ function hud(s) {
   if (s.phase === 'lobby') {
     $('lcnt').textContent = N === 0 ? 'Scan the QR to join. Grab the whole family.' : N < 3 ? `${N} in the room. Need ${3 - N} more to start.` : `${N} in the room. Ready when you are.`;
     const be = N >= 3 ? budgetErr(s) : null;
-    $('lpot').innerHTML = hasB(s) ? `<b>${pl(G, 'gift')}</b> for ${pl(N, 'player')}, <b>${usd(pot)}</b> pot, ${s.net && s.net.mainnet ? 'real USDC' : 'testnet demo'}` : `<b>$${per}</b> per gift x ${N} player${N === 1 ? '' : 's'} = <b>$${per * N}</b> pot, ${s.net && s.net.mainnet ? 'real USDC' : 'testnet demo'}`;
+    $('lpot').innerHTML = hasB(s) ? `<b>${pl(G, 'gift')}</b> for ${pl(N, 'player')}, <b>${usd(pot)}</b> pot, ${s.net && s.net.mainnet ? (s.net.tokens ? 'real USDC or your own stock' : 'real USDC') : 'testnet demo'}` : `<b>$${per}</b> per gift x ${N} player${N === 1 ? '' : 's'} = <b>$${per * N}</b> pot, ${s.net && s.net.mainnet ? (s.net.tokens ? 'real USDC or your own stock' : 'real USDC') : 'testnet demo'}`;
     $('bStart').disabled = N < 3 || !!be; $('bFill').disabled = N >= 8; $('bAdd').disabled = N >= 12;
     $('lhint').textContent = N < 3 ? 'Need at least 3 players to start' : be || 'Press Enter or tap Start when everyone is in';
   }
