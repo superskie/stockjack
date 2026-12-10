@@ -483,16 +483,18 @@ const brand=()=>`<div class="brand" aria-label="Stockjack">${'STOCKJACK'.split('
 
 /* ================= screens ================= */
 function scrJoin(){
- const name=LS.get('sj_name')||'';
- return brand()+`<h1 style="text-align:center;margin-top:10px">Join the <em>gift swap!</em></h1><div class="sub" style="text-align:center">Type the code from the TV and pick a name.</div>
+ const name=LS.get('sj_name')||'';const inv=cleanCode(CODE||'').length===4;
+ return brand()+(inv?`<h1 style="text-align:center;margin-top:10px">You're <em>invited!</em></h1><div class="sub" style="text-align:center">Room <b>${esc(cleanCode(CODE))}</b>. Just pick a name.</div>`
+  :`<h1 style="text-align:center;margin-top:10px">Join the <em>gift swap!</em></h1><div class="sub" style="text-align:center">Type the code from the TV and pick a name.</div>`)+`
  <form class="card stk" id="joinf" autocomplete="off" novalidate>
-  <label class="lbl" for="codein">ROOM CODE</label>
-  <div class="codebox" id="codebox">${[0,1,2,3].map(i=>`<div class="cb" data-i="${i}"></div>`).join('')}<input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="next" aria-label="Room code" value="${esc(CODE)}"></div>
+  <div id="codewrap"${inv?' hidden':''}><label class="lbl" for="codein">ROOM CODE</label>
+  <div class="codebox" id="codebox">${[0,1,2,3].map(i=>`<div class="cb" data-i="${i}"></div>`).join('')}<input id="codein" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="8" enterkeyhint="next" aria-label="Room code" value="${esc(CODE)}"></div></div>
   <label class="lbl" for="namein">YOUR NAME</label>
   <input class="txt" id="namein" maxlength="14" autocomplete="nickname" enterkeyhint="go" placeholder="Grandma Rosa" value="${esc(name)}">
   <div class="err" id="joinerr" role="alert"></div>
   <button class="btn join-go" id="joinbtn" type="submit">${GIFT_SVG(44)}<span><b>JOIN</b><small>No app, no wallet, no money needed</small></span></button>
  </form>
+ ${inv?`<button class="linkish sm" type="button" id="othercode">Got a different code?</button>`:''}
  <div class="foot">Players pay nothing. The host funds the gifts.<br>Testnet: mock stock tokens on Base Sepolia. 12-month moves are demo data.</div>`}
 
 function scrLobby(s,me){
@@ -964,7 +966,9 @@ function showJoin(err){
  ci.addEventListener('input',()=>{paint();errEl.textContent='';if(ci.value.length===4&&!ni.value)ni.focus()});
  ci.addEventListener('focus',paint);ci.addEventListener('blur',paint);
  ci.addEventListener('keyup',paint);
- paint();if(err)errEl.textContent=err;
+ paint();if(err){errEl.textContent=err;$('#codewrap').hidden=false;const o=$('#othercode');if(o)o.remove();}
+ const oc=$('#othercode');if(oc)oc.addEventListener('click',()=>{$('#codewrap').hidden=false;oc.remove();ci.value='';paint();ci.focus()});
+ if($('#codewrap').hidden&&!err)setTimeout(()=>{try{ni.focus({preventScroll:true})}catch(x){}},250);
  $('#joinf').addEventListener('submit',async ev=>{ev.preventDefault();errEl.textContent='';
   const code=cleanCode(ci.value),name=ni.value.trim(),us=false;
   if(code.length!==4){errEl.textContent='The room code has 4 letters. Check the TV.';ci.focus();return}
@@ -972,7 +976,7 @@ function showJoin(err){
   if(PREVIEW){errEl.textContent='Preview mode. Joining is off here.';return}
   const btn=$('#joinbtn');btn.disabled=true;btn.querySelector('b').textContent='JOINING...';
   try{const r=await fetch('/api/room/'+code,{cache:'no-store'});const j=await r.json().catch(()=>({}));
-   if(!r.ok||!j.ok){errEl.textContent=`No room called ${code}. Check the code on the TV.`;}
+   if(!r.ok||!j.ok){errEl.textContent=`No room called ${code}. Check the code on the TV.`;$('#codewrap').hidden=false;const o=$('#othercode');if(o)o.remove();}
    else if(j.phase!=='lobby'&&!LS.get('sj_pid_'+code)){errEl.textContent='This game already started. Ask the host for the next round.';}
    else if(j.players>=12&&!LS.get('sj_pid_'+code)){errEl.textContent='This room is full. 12 players max.';}
    else{LS.set('sj_name',name);LS.set('sj_us',us?'1':'0');CODE=code;pid=LS.get('sj_pid_'+code);joinInfo={name,us};
