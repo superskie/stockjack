@@ -46,12 +46,13 @@ section{padding:48px 0}
  background:var(--fzl),var(--fzd),var(--fzs),var(--c);box-shadow:var(--rim),0 0 1.5px 1px rgba(40,8,50,.4),0 3px 0 rgba(40,8,50,.35),0 6px 9px rgba(20,4,30,.4);text-shadow:0 1.5px 0 rgba(42,18,51,.55)}
 .title i::after{content:"";position:absolute;inset:3px;border:1.5px dashed rgba(255,243,207,.8);border-radius:5px 7px 4px 8px;pointer-events:none}
 .title i:nth-child(odd){transform:rotate(-5deg)}.title i:nth-child(even){transform:rotate(4deg) translateY(3px)}
-.pen{position:relative;z-index:1;display:inline-block;margin:26px auto 0;padding:16px 20px 19px;max-width:calc(100% - 26px);transform:rotate(-1.6deg);font-family:var(--ff);font-weight:700;color:#fff6e4;border-radius:20px 26px 18px 24px/24px 18px 26px 20px;
- background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.2),rgba(255,255,255,0) 60%),var(--red);box-shadow:var(--rim),0 0 1.5px 1px #8f1c28,var(--puff)}
+.pen{position:relative;z-index:1;display:inline-block;margin:26px auto 0;padding:16px 20px 19px;max-width:calc(100% - 26px);transform:rotate(-1.6deg);font-family:var(--ff);font-weight:700;color:#fff6e4;border-radius:20px 26px 18px 24px/24px 18px 26px 20px}
+.pen::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;background:var(--fzl),var(--fzd),var(--fzs),radial-gradient(120% 90% at 50% 0,rgba(255,255,255,.2),rgba(255,255,255,0) 60%),var(--red);box-shadow:var(--rim),0 0 1.5px 1px #8f1c28,var(--puff)}
 .pen::after{content:"";position:absolute;inset:7px;border:2.5px dashed #ffe2a6;border-radius:15px 20px 13px 18px/18px 13px 20px 15px;pointer-events:none;opacity:.92}
-.pen .tail{position:absolute;top:16px;width:44px;height:calc(100% - 12px);z-index:-1;background:var(--fzl),var(--fzd),#9a1f2c;filter:drop-shadow(0 6px 6px rgba(20,4,30,.45))}
-.pen .tail.l{left:-22px;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,38% 50%)}
-.pen .tail.r{right:-22px;clip-path:polygon(0 0,100% 0,62% 50%,100% 100%,0 100%)}
+.pen .tail{position:absolute;top:18px;width:58px;height:calc(100% - 8px);z-index:-2;filter:drop-shadow(0 5px 5px rgba(20,4,30,.45)) drop-shadow(0 0 .8px #6e1220)}
+.pen .tail i{position:absolute;inset:0;display:block;-webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M3 6C3 3 5 1 8 1H60V99H8C5 99 3 97 3 94C3 92 4 91 5 89L22 52C23 50.7 23 49.3 22 48L5 11C4 9 3 8 3 6Z' fill='%23000'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M3 6C3 3 5 1 8 1H60V99H8C5 99 3 97 3 94C3 92 4 91 5 89L22 52C23 50.7 23 49.3 22 48L5 11C4 9 3 8 3 6Z' fill='%23000'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 100' preserveAspectRatio='none'%3E%3Cpath d='M14 9H58M58 91H14L30 52C31 50.7 31 49.3 30 48L14 9' fill='none' stroke='%23ffe2a6' stroke-width='2.5' stroke-dasharray='7 5' stroke-linecap='round' vector-effect='non-scaling-stroke' opacity='.85'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat,var(--fzl),var(--fzd),var(--fzs),linear-gradient(90deg,#9a1f2c 0,#9a1f2c 55%,#5e0f1a 100%)}
+.pen .tail.l{left:-34px}
+.pen .tail.r{right:-34px;transform:scaleX(-1)}
 .pen b{display:block;font-size:clamp(26px,7.8vw,46px);line-height:1.02;letter-spacing:.012em;color:#fff3dc;text-shadow:0 1px 0 #fff,0 2.5px 0 #7c1420,0 4px 4px rgba(50,4,16,.45)}
 .pen b em{font-style:normal;color:#ffd66e;text-shadow:0 1px 0 #fff2c0,0 2.5px 0 #7c1420,0 4px 4px rgba(50,4,16,.45)}
 .pen b span{display:block;white-space:nowrap}
@@ -245,7 +246,7 @@ footer small{display:block;font-size:12.5px;opacity:.8;margin-top:4px}
 <header class="hero">
  <div class="wrap">
   <h1 class="title" aria-label="Stockjack"><i style="--c:#c8323e">S</i><i style="--c:#eaa944">T</i><i style="--c:#2c8a4a">O</i><i style="--c:#e9799c">C</i><i style="--c:#6a3a9a">K</i><i style="--c:#c8323e">J</i><i style="--c:#eaa944">A</i><i style="--c:#2c8a4a">C</i><i style="--c:#e9799c">K</i></h1>
-  <p class="pen" id="pen"><i class="tail l"></i><i class="tail r"></i><b id="hl"><span>SAM STOLE <em>NVDA</em></span> <span>FROM DAD!</span></b></p>
+  <p class="pen" id="pen"><span class="tail l"><i></i></span><span class="tail r"><i></i></span><b id="hl"><span>SAM STOLE <em>NVDA</em></span> <span>FROM DAD!</span></b></p>
   <div class="hgrid">
    <div>
     <div class="heist" id="heist" aria-hidden="true">
