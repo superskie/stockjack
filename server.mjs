@@ -180,7 +180,8 @@ function sendFundPlan(entry, ws) {
   const mode = fundMode(room), to = (ws ? [ws] : hostSocks(entry)).filter(s => s.readyState === 1 && hostSocks(entry).includes(s));
   // tokens mode: the wallet's holdings (host sockets only), and no wallet calls until the plan was built from them
   if (MAINNET && mode === 'tokens' && room._hold) { const h = JSON.stringify({ t: 'fundHoldings', ...room._hold }); for (const s of to) s.send(h); }
-  const hc = (room._plan.mode || 'usdc') === mode ? CHAIN.hostCalls(room)
+  // a draft plan (invite-only mainnet, audit F-08) has no prices and no calls until an invited wallet is connected
+  const hc = (room._plan.mode || 'usdc') === mode && !room._plan.draft ? CHAIN.hostCalls(room)
     : { ...CHAIN.netCalls(), mode, pending: true, gifts: room._plan.gifts.length, totalUsd: G.sumUsd(room._plan.gifts.map(g => g.value)), calls: [] };
   const m = JSON.stringify({ t: 'fundPlan', mode, ...hc, ...(MAINNET ? { ttlMs: Math.max(0, (hc.expiresAt || 0) - Date.now()) } : {}) });
   for (const s of to) s.send(m);
@@ -209,7 +210,7 @@ async function planPot(entry, room, gifts) {
   room.host.chain = { ...CHAIN.info(), potId: null, status: 'planning', fundedBy: null };
   broadcast(entry);
   try {
-    await CHAIN.plan(room, gifts);
+    await CHAIN.plan(room, gifts, { draft: CHAIN.lazyPlan() }); // invite-only mainnet: no RPC before an invited wallet shows up (audit F-08)
     if (entry.room !== room || room.host.chain.status !== 'planning') return;
     room.host.chain.status = 'awaiting';
     up(true); sendFundPlan(entry);
@@ -264,6 +265,7 @@ function fundCmd(entry, room, ws, m) {
     if (!MAINNET) return { ok: true };
     if (!room._attest?.host) return { err: ELIGIBLE_ERR };
     if (!['awaiting', 'ready'].includes(c.status)) return { err: 'The pot is already on its way' };
+    if (room._plan.draft) return { err: 'Connect your wallet first.' };
     CHAIN.replan(room).then(() => { if (entry.room === room) { store.flush(room); sendFundPlan(entry); } },
       e => { console.log('chain: replan failed ' + room.code + ': ' + (e.shortMessage || e.message)); toHosts(entry, { t: 'error', err: e.user ? e.message : 'Could not refresh the prices. Try again.' }); });
     return { ok: true };

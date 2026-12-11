@@ -71,8 +71,6 @@ export function marketOpen(now = new Date()) {
  *  SIMULATED output of the pot's real swaps (price impact and same-stock repeats included), so it is pure room for
  *  the price moving between the plan and the host's transaction. No per-ticker extras any more. */
 export const slippageBps = (open = marketOpen()) => (open ? 100n : 200n);
-/** A gift whose simulated swap lands more than this under the spot quote is refused (pool too thin or pushed off price). */
-export const MAX_IMPACT_BPS = BigInt(+(process.env.MAX_IMPACT_BPS || 500));
 /** Throwaway address the swap simulator's code is placed at inside eth_call (never exists on chain). */
 export const SIM_ADDR = '0x5107C15107C15107C15107C15107c15107C15107';
 /** Shares shown to people: raw token units * uiMultiplier / 1e18, in the token's decimals. */
@@ -202,6 +200,8 @@ export async function initChain({ dir, log = console.log } = {}) {
    * override), doing exactly what escrow.openPot does after pulling the host's USDC: router.swap(stock, amount, escrow)
    * for every gift, in escrow order, output measured by the escrow's balance change. The second NVDA gift of a pot is
    * priced after the first one moved the pool. Nothing is sent and no key is involved. */
+  /** A gift whose simulated swap lands more than this under the spot quote is refused (pool too thin or pushed off price). */
+  const MAX_IMPACT_BPS = BigInt(+(env.MAX_IMPACT_BPS || 500));
   const usdcSlot = BigInt(dep.usdcBalanceSlot ?? 9); // FiatToken (USDC on Base): balances mapping at slot 9
   const simSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [SIM_ADDR, usdcSlot]));
   async function simSwaps(stocks, amounts) {
@@ -248,9 +248,12 @@ export async function initChain({ dir, log = console.log } = {}) {
   }
   async function hostAllowed(address) {
     if (!MAINNET) return true;
-    await refreshCaps(30_000);
-    if (!caps.allowlistOn) return true;
-    try { return await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'hostAllowed', args: [getAddress(address)] }); } catch { return false; }
+    // two reads, never the cached switch: an invite list that was just turned on counts at once. An RPC error is a no.
+    try {
+      const [on, ok] = await Promise.all([pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'allowlistOn' }), pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'hostAllowed', args: [getAddress(address)] })]);
+      caps.allowlistOn = on;
+      return !on || ok;
+    } catch { return false; }
   }
   if (MAINNET) { await Promise.all([refreshMults(), refreshCaps()]); setInterval(refreshMults, 3600e3).unref(); setInterval(() => refreshCaps().catch(() => {}), 60_000).unref(); }
   // "use stock I own" needs openPotTokens (escrow v5): ask the contract, fall back to the deployment file
@@ -333,9 +336,10 @@ export async function initChain({ dir, log = console.log } = {}) {
   /* ------------------------------ plan ------------------------------ */
   /** Plan the pot for a room about to start. `gifts` = [{ticker, value}] by UI gift id (from a dry-run start).
    *  Stores room._plan = {roomId, escrow, perm, gifts, stocks, amounts, minOut, total} (server side only). */
-  async function plan(room, gifts) {
+  async function plan(room, gifts, { draft = false } = {}) {
     if (!v3) throw new Error('The escrow needs an upgrade. Use a demo pot or try later.');
-    if (MAINNET) { await refreshCaps(30_000); const ce = capErr(gifts); if (ce) throw userErr(ce); }
+    draft = draft && MAINNET;
+    if (MAINNET) { if (!draft) await refreshCaps(30_000); const ce = capErr(gifts); if (ce) throw userErr(ce); }
     if (gifts.some(g => !dep.stocks[g.ticker]?.address)) throw new Error('unknown ticker in catalog');
     // secret random permutation: perm[escrowIdx] = giftId
     const perm = gifts.map((_, i) => i);
@@ -343,6 +347,14 @@ export async function initChain({ dir, log = console.log } = {}) {
     const stocks = perm.map(id => getAddress(dep.stocks[gifts[id].ticker].address));
     const amounts = perm.map(id => BigInt(Math.round(gifts[id].value * 100)) * 10_000n);
     if (amounts.some(a => a <= 0n)) throw new Error('gift amount must be > 0');
+    if (draft) {
+      // Audit F-08: while the escrow is invite only, a room gets its order and amounts but NO prices, and so far not one
+      // RPC call was made for it. Prices (simulation), the F-06 record and the wallet calls come in prepareHostMainnet,
+      // after the connected address passed the invite list. expiresAt 0 = stale, so it is priced before any use.
+      const total = amounts.reduce((a, b) => a + b, 0n), list = gifts.map(g => ({ ticker: g.ticker, value: g.value }));
+      const roomId = keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
+      return room._plan = { mode: 'usdc', draft: true, roomId, escrow: dep.escrow, perm, gifts: list, base: list.map(g => ({ ...g })), stocks, amounts: amounts.map(String), minOut: null, total: String(total), at: Date.now(), mainnet: true, expiresAt: 0 };
+    }
     let quotes, minOut, outs = null, open = false, bps = SLIPPAGE_BPS;
     if (MAINNET) ({ quotes, outs, minOut, bps, open } = await priceSwaps(stocks, amounts));
     else {
@@ -360,13 +372,15 @@ export async function initChain({ dir, log = console.log } = {}) {
   /** Mainnet: is the plan's minOut still fresh (5 minutes)? Testnet plans never expire. */
   const planFresh = room => !MAINNET || !room._plan || Date.now() < (room._plan.expiresAt || 0);
   /** Mainnet: re-quote a stale plan (same room id, order and amounts, new minOut). Not once the wallet has sent it. */
-  async function replan(room) {
+  async function replan(room, { allowed = false } = {}) {
     const p = room._plan;
     if (!MAINNET || !p) return p;
+    if (p.draft && !allowed) throw userErr('Connect your wallet first.'); // no prices before the invite check (audit F-08)
     if (room.host?.chain?.status === 'confirming') throw userErr('Your wallet already sent the pot. Waiting for it to land.');
     if (p.mode === 'tokens') { await planTokens(room, p.hostAddr || room.host.chain.hostAddr, { keep: true }); log(`chain: room ${room.code} tokens plan re-priced`); return room._plan; }
     const { quotes, outs, minOut, bps, open } = await priceSwaps(p.stocks, big(p.amounts));
     if (room._plan !== p) return room._plan; // the plan was replaced while the simulation ran
+    if (p.draft) { await issued(room, p.roomId); delete p.draft; } // priced for the first time: from here on a wallet may get its room id
     const at = Date.now();
     Object.assign(p, { minOut: minOut.map(String), quotes: quotes.map(String), sim: outs.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
     log(`chain: room ${room.code} plan re-simulated (${open ? 'market open, 1%' : 'market closed, 2%'})`);
@@ -508,9 +522,10 @@ export async function initChain({ dir, log = console.log } = {}) {
     if (!room._plan) throw userErr('No pot planned');
     const to = getAddress(address), c = room.host.chain;
     c.status = 'preparing'; c.fundedBy = 'host'; c.hostAddr = to; c.hostUrl = addrUrl(to); delete c.err; delete c.hostUsdc; onUpdate(true);
+    // invite list FIRST (audit F-08): one read, and nothing else is spent on an address that is not invited
+    if (!(await hostAllowed(to))) throw userErr('This beta is invite only');
     await refreshCaps();
     if (caps.openPaused) throw userErr('New pots are paused right now. Try again later.');
-    if (!(await hostAllowed(to))) throw userErr('This beta is invite only');
     if (c.mode === 'tokens') { // use stock the wallet already holds: no USDC needed
       await planTokens(room, to, { keep: room._plan.mode === 'tokens' && room._plan.hostAddr === to });
       const eth = await pub.getBalance({ address: to });
@@ -522,7 +537,8 @@ export async function initChain({ dir, log = console.log } = {}) {
     }
     if (room._plan.mode === 'tokens') await plan(room, room._plan.base); // switched back to USDC: the game's own draw again
     const ce = capErr(room._plan.gifts); if (ce) throw userErr(ce);
-    if (!planFresh(room)) await replan(room);
+    if (!planFresh(room)) await replan(room, { allowed: true });
+    if (room._plan.draft || !room._plan.minOut) throw userErr('Could not get a price for one of the stocks. Try again.');
     const need = BigInt(room._plan.total);
     const [usd, eth] = await Promise.all([pub.readContract({ address: dep.usdc, abi: ABI, functionName: 'balanceOf', args: [to] }), pub.getBalance({ address: to })]);
     c.hostUsdc = formatUnits(usd, 6);
@@ -850,7 +866,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address} rpc ${rpcs.map(hostOf).join(' > ')}`);
   return {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
-    refundOrphans, orphanWatch, watching: () => watchers.size, simSwaps,
+    refundOrphans, orphanWatch, watching: () => watchers.size, simSwaps, lazyPlan: () => MAINNET && caps.allowlistOn,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,

@@ -76,8 +76,10 @@ const spotMin = (p, bps) => p.quotes.map(q => String(BigInt(q) * (10_000n - bps)
   check(p.sim.length === 3 && p.sim.every((x, k) => BigInt(x) > 0n && BigInt(x) <= BigInt(p.quotes[k])), `plan carries the simulated outputs: ${names(p).map((n, k) => n + ' ' + short(p.sim[k], p.quotes[k]) + ' under spot').join(', ')}`);
   const bps = slippageBps(marketOpen());
   check(p.minOut.every((m, k) => BigInt(m) === BigInt(p.sim[k]) * (10_000n - bps) / 10_000n), `minOut = simulated output - ${Number(bps) / 100}% (market ${marketOpen() ? 'open' : 'closed'} now), no per-ticker extra`);
-  const old = await wouldRevert(p, spotMin(p, 200n)); // before the fix, market open: spot - 1% - 1% NVDA extra
-  check(old === 'Slippage', `control, old minOut (spot - 2%, market open) for a $20 NVDA gift: ${old}`);
+  // control: before the fix minOut was spot - 1% - 1% NVDA extra (market open). It reverts exactly when the real swap is over 2% short
+  // (2.06% on a fresh fork of Base; earlier tests on the same anvil move this pool, so the expectation follows the measurement).
+  const old = await wouldRevert(p, spotMin(p, 200n)), over = bpsMax => p.sim.some((x, k) => BigInt(x) < BigInt(p.quotes[k]) * (10_000n - bpsMax) / 10_000n);
+  check((old === 'Slippage') === over(200n), `control, old minOut (spot - 2%, market open) for a $20 NVDA gift that is ${short(p.sim[i], p.quotes[i])} short: ${old || 'opens'}`);
   check((await wouldRevert(p, p.sim.map(x => String(BigInt(x) * 9900n / 10_000n)))) === null && (await wouldRevert(p, p.sim.map(x => String(BigInt(x) * 9800n / 10_000n)))) === null, 'new minOut passes the host\'s openPot at 1% (market open) and at 2% (market closed)');
   check((await wouldRevert(p, p.sim)) === null && (await wouldRevert(p, p.sim.map((x, k) => k === i ? String(BigInt(x) + 1n) : x))) === 'Slippage', 'the simulation is exact: minOut = simulated output passes, one unit more reverts');
   const { rc, gifts } = await sendOpen(p);
@@ -89,8 +91,8 @@ const spotMin = (p, bps) => p.quotes.map(q => String(BigInt(q) * (10_000n - bps)
   const p = await C.plan(mkRoom(), [{ ticker: 'NVDA', value: 20 }, { ticker: 'NVDA', value: 20 }, { ticker: 'MSFT', value: 10 }]);
   const nv = p.stocks.map((s, k) => s.toLowerCase() === T('NVDA').toLowerCase() ? k : -1).filter(k => k >= 0);
   check(nv.length === 2 && BigInt(p.sim[nv[1]]) < BigInt(p.sim[nv[0]]), `2 x NVDA $20: the second swap is priced after the first (${short(p.sim[nv[0]], p.quotes[nv[0]])} then ${short(p.sim[nv[1]], p.quotes[nv[1]])} under spot)`);
-  const old = await wouldRevert(p, spotMin(p, 300n)); // before the fix, market closed: spot - 2% - 1% NVDA extra
-  check(old === 'Slippage', `control, old minOut (spot - 3%, market closed) for 2 x NVDA: ${old}`);
+  const old = await wouldRevert(p, spotMin(p, 300n)), over = p.sim.some((x, k) => BigInt(x) < BigInt(p.quotes[k]) * 9700n / 10_000n); // before the fix, market closed: spot - 2% - 1% NVDA extra
+  check((old === 'Slippage') === over, `control, old minOut (spot - 3%, market closed) for 2 x NVDA (second one ${short(p.sim[nv[1]], p.quotes[nv[1]])} short): ${old || 'opens'}`);
   check((await wouldRevert(p)) === null, 'new minOut: the host\'s openPot simulation passes');
   const { gifts } = await sendOpen(p);
   check(gifts.every((g, k) => g.amount === BigInt(p.sim[k])), '2 x NVDA $20 + MSFT $10 opened for real, every gift exactly as simulated');
@@ -105,8 +107,9 @@ const spotMin = (p, bps) => p.quotes.map(q => String(BigInt(q) * (10_000n - bps)
 { const id = await snap();
   const room = mkRoom(), p = await C.plan(room, [{ ticker: 'NVDA', value: 20 }, { ticker: 'AAPL', value: 5 }]);
   const before = [...p.minOut];
-  await mined(await whale.w.writeContract({ address: router, abi: RTR, functionName: 'swap', args: [T('NVDA'), 60_000_000n, whale.a.address], gas: 2_000_000n })); // somebody buys $60 of NVDA after the plan
-  check((await wouldRevert(p)) === 'Slippage', 'price moved over the tolerance after the plan: openPot reverts with Slippage (the host is protected)');
+  let spent = 0, rv = null; // somebody buys NVDA after the plan, $60 at a time, until the price is past the tolerance
+  while (spent < 3000 && rv !== 'Slippage') { await mined(await whale.w.writeContract({ address: router, abi: RTR, functionName: 'swap', args: [T('NVDA'), 60_000_000n, whale.a.address], gas: 2_000_000n })); spent += 60; rv = await wouldRevert(p); }
+  check(rv === 'Slippage', `price moved over the tolerance after the plan (a stranger bought $${spent} of NVDA): openPot reverts with Slippage (the host is protected)`);
   await C.replan(room);
   const i = p.stocks.findIndex(s => s.toLowerCase() === T('NVDA').toLowerCase());
   check(BigInt(room._plan.minOut[i]) < BigInt(before[i]) && room._plan.roomId === p.roomId && (await wouldRevert(room._plan)) === null, 'replan re-simulates at the new price (same room id) and the pot opens again');
@@ -116,9 +119,12 @@ const spotMin = (p, bps) => p.quotes.map(q => String(BigInt(q) * (10_000n - bps)
 
 /* ---- 4. a pool pushed far off price is refused instead of silently eaten ---- */
 { const id = await snap();
-  await rpc('anvil_setStorageAt', [MS.usdc, keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [SIM_ADDR, 9n])), toHex(0n, { size: 32 })]);
-  let m = null; try { await C.plan(mkRoom(), [{ ticker: 'NVDA', value: 20 }, { ticker: 'NVDA', value: 20 }, { ticker: 'NVDA', value: 10 }]); } catch (e) { m = e.user && e.message; }
-  check(/NVDA is too thinly traded/.test(m || ''), '3 x NVDA ($50): a gift over 5% under spot is refused with a clear message: ' + m);
+  process.env.MAX_IMPACT_BPS = '20'; // a second chain instance with a 0.2% limit, so the check does not depend on today's pool depth
+  const C2 = await initChain({ dir: DIR, log: () => {} }); delete process.env.MAX_IMPACT_BPS;
+  let m = null; try { await C2.plan(mkRoom(), [{ ticker: 'NVDA', value: 20 }, { ticker: 'NVDA', value: 20 }, { ticker: 'AAPL', value: 10 }]); } catch (e) { m = e.user && e.message; }
+  check(/NVDA is too thinly traded/.test(m || ''), 'a gift further under spot than MAX_IMPACT_BPS (default 5%, 0.2% here) is refused with a clear message: ' + m);
+  let ok = null; try { ok = await C.plan(mkRoom(), [{ ticker: 'AAPL', value: 20 }, { ticker: 'TSLA', value: 20 }, { ticker: 'META', value: 10 }]); } catch {}
+  check(!!ok, 'deep pools pass the default 5% limit');
   const sims = await C.simSwaps([T('AAPL')], [1_000_000n]);
   check(sims.length === 1 && sims[0] > 0n && (await pub.readContract({ address: MS.usdc, abi: ERC, functionName: 'balanceOf', args: [SIM_ADDR] })) === 0n && (await pub.readContract({ address: T('AAPL'), abi: ERC, functionName: 'balanceOf', args: [escrow] })) === 0n, 'simulating changes nothing on chain (simulator holds 0 USDC, escrow got no stock)');
   await revert(id); }
@@ -142,7 +148,7 @@ try {
   const pl = saved()._plan, nvda = pl.gifts.filter(g => g.ticker === 'NVDA').reduce((a, g) => a + g.value, 0);
   check(!h.errs.length && nvda > 0 && nvda <= 20 && pl.gifts.every(g => ['NVDA', 'AAPL'].includes(g.ticker)), `$50 pot on NVDA + AAPL: plan holds $${nvda} of NVDA (at most one full $20 gift, the rest moved to AAPL): ${pl.gifts.map(g => g.ticker + ' $' + g.value).join(', ')}`);
   tx({ t: 'fundEligible', eligible: true }); await until(() => h.plan, 10000, 'fundPlan');
-  tx({ t: 'fundAddr', address: host.a.address, eligible: true }); await until(() => h.last.host.chain?.status === 'ready' || h.last.host.chain?.err, 20000, 'ready');
+  tx({ t: 'fundAddr', address: host.a.address, eligible: true }); await until(() => (h.last.host.chain?.status === 'ready' && h.plan.calls.length === 2) || h.last.host.chain?.err, 20000, 'ready');
   const P = h.plan; // approve + openPot exactly as the wallet would send them
   await mined(await host.w.sendTransaction({ to: P.calls[0].to, data: P.calls[0].data }));
   const h2 = await host.w.sendTransaction({ to: P.calls[1].to, data: P.calls[1].data, gas: BigInt(P.calls[1].gas) });
