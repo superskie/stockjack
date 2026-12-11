@@ -33,10 +33,11 @@ const NET_TICKERS = MAINNET ? G.FAMILY.filter(t => CHAIN.tickers.includes(t)) : 
 const ELIGIBLE_ERR = 'Confirm you are 18+, not a US person, and not in a restricted or sanctioned country';
 /** Keep a room's stock pick inside the mainnet list ('all' = every listed stock). */
 function netStocks(room) { if (!MAINNET) return; const st = room.host.stocks; const pick = Array.isArray(st) ? st.filter(t => NET_TICKERS.includes(t)) : []; room.host.stocks = pick.length ? pick : NET_TICKERS.slice(); }
-/* Audit F-04: the NVDAc pool is thin. Its swaps miss the spot quote by ~1.2% per $10 and two NVDA swaps in one pot are both
- * quoted at the pre-swap price, so keep NVDA to at most $THIN_MAX per pot: the cheapest gift may stay NVDA, other NVDA gifts move
- * to another picked stock (unused ones first). Values never move, only tickers. */
-const THIN = { NVDA: 10 };
+/* Audit F-04: the NVDAc pool is thin (a $20 swap lands ~2.1% under spot, a second $20 in the same pot ~4.5%). minOut now comes
+ * from a simulation of the pot's real swaps (chain.mjs priceSwaps), so such pots no longer revert. This guard stays only to keep
+ * the price impact off the gifts: at most $THIN_MAX of NVDA per pot (one full gift). The cheapest NVDA gift stays, other NVDA
+ * gifts move to another picked stock (unused ones first). Values never move, only tickers. THIN_NVDA_MAX=0 switches it off. */
+const THIN = +(process.env.THIN_NVDA_MAX ?? 20) > 0 ? { NVDA: +(process.env.THIN_NVDA_MAX ?? 20) } : {};
 function thinPools(list, picked) {
   for (const [t, max] of Object.entries(THIN)) {
     const idx = list.map((g, i) => i).filter(i => list[i].ticker === t);

@@ -18,8 +18,9 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createPublicClient, createWalletClient, http, fallback, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, parseEther } from 'viem';
+import { createPublicClient, createWalletClient, http, fallback, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, decodeFunctionResult, encodeAbiParameters, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
+import { SWAPSIM_CODE, SWAPSIM_ABI } from './swapsim.mjs';
 
 const ABI = parseAbi([
   'function mint(address to, uint256 amount)',
@@ -48,7 +49,7 @@ const ABI = parseAbi([
   'event GiftClaimed(uint256 indexed potId, uint256 indexed giftIdx, address indexed to, address token, uint256 amount)',
   'event PotCancelled(uint256 indexed potId, address indexed host)',
 ]);
-const SLIPPAGE_BPS = 100n; // minOut = router quote - 1%
+const SLIPPAGE_BPS = 100n; // testnet: minOut = router quote - 1% (the mock router has no price impact)
 
 /* ---------------- mainnet mode (CHAIN_ID=8453): pure helpers, exported for tests ---------------- */
 export const MAINNET_ID = 8453;
@@ -66,11 +67,14 @@ export function marketOpen(now = new Date()) {
   const m = (+p.hour % 24) * 60 + +p.minute;
   return m >= 570 && m < 960;
 }
-/** minOut slippage on mainnet: 1% while the US market is open, 2% otherwise. */
+/** minOut slippage on mainnet: 1% while the US market is open, 2% otherwise. Since audit F-04 this is taken off the
+ *  SIMULATED output of the pot's real swaps (price impact and same-stock repeats included), so it is pure room for
+ *  the price moving between the plan and the host's transaction. No per-ticker extras any more. */
 export const slippageBps = (open = marketOpen()) => (open ? 100n : 200n);
-/** Extra minOut room for thin mainnet pools (NVDAc: a $10 swap lands ~0.8% under the spot quote). */
-const EXTRA_BPS = { NVDA: 100n };
-const extraBps = t => (process.env.CHAIN_ID === '8453' || +process.env.CHAIN_ID === 8453) ? (EXTRA_BPS[t] || 0n) : 0n;
+/** A gift whose simulated swap lands more than this under the spot quote is refused (pool too thin or pushed off price). */
+export const MAX_IMPACT_BPS = BigInt(+(process.env.MAX_IMPACT_BPS || 500));
+/** Throwaway address the swap simulator's code is placed at inside eth_call (never exists on chain). */
+export const SIM_ADDR = '0x5107C15107C15107C15107C15107c15107C15107';
 /** Shares shown to people: raw token units * uiMultiplier / 1e18, in the token's decimals. */
 export function fmtShares(raw, decimals = 18, mult = WAD) { return formatUnits(BigInt(raw) * BigInt(mult) / WAD, decimals); }
 /* ---- tokens mode ("use stock I own"): pure planning helpers ---- */
@@ -193,6 +197,44 @@ export async function initChain({ dir, log = console.log } = {}) {
     return caps;
   }
   const userErr = m => Object.assign(new Error(m), { user: true });
+  /* ---- audit F-04: what will the pot's swaps really give? ----
+   * One eth_call with a state override: SwapSim's code at a throwaway address that is given USDC (balance slot
+   * override), doing exactly what escrow.openPot does after pulling the host's USDC: router.swap(stock, amount, escrow)
+   * for every gift, in escrow order, output measured by the escrow's balance change. The second NVDA gift of a pot is
+   * priced after the first one moved the pool. Nothing is sent and no key is involved. */
+  const usdcSlot = BigInt(dep.usdcBalanceSlot ?? 9); // FiatToken (USDC on Base): balances mapping at slot 9
+  const simSlot = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }], [SIM_ADDR, usdcSlot]));
+  async function simSwaps(stocks, amounts) {
+    const total = amounts.reduce((a, b) => a + b, 0n);
+    const data = encodeFunctionData({ abi: SWAPSIM_ABI, functionName: 'sim', args: [dep.usdc, dep.router, dep.escrow, stocks, amounts] });
+    const stateOverride = [{ address: SIM_ADDR, code: SWAPSIM_CODE }, { address: dep.usdc, stateDiff: [{ slot: simSlot, value: toHex(total, { size: 32 }) }] }];
+    let err;
+    for (let k = 0; k < 2; k++) {
+      try {
+        const r = await pub.call({ account: SIM_ADDR, to: SIM_ADDR, data, stateOverride });
+        const outs = decodeFunctionResult({ abi: SWAPSIM_ABI, functionName: 'sim', data: r.data });
+        if (outs.length !== stocks.length) throw new Error('bad simulation result');
+        return [...outs];
+      } catch (e) { err = e; }
+    }
+    throw err;
+  }
+  /** Mainnet prices for a pot in escrow order: {quotes (spot, for reference), outs (simulated), minOut, bps, open}.
+   *  minOut = simulated output minus the slippage tolerance. Fails closed: no simulation, no plan. */
+  async function priceSwaps(stocks, amounts) {
+    let quotes, outs;
+    try {
+      [quotes, outs] = await Promise.all([
+        Promise.all(stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, amounts[i]] }))),
+        simSwaps(stocks, amounts),
+      ]);
+    } catch (e) { log('chain: swap simulation failed: ' + (e.shortMessage || e.message)); throw userErr('Could not get a price for one of the stocks. Try again.'); }
+    if (quotes.some(x => x <= 0n) || outs.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
+    const thin = outs.findIndex((o, i) => o * 10_000n < quotes[i] * (10_000n - MAX_IMPACT_BPS));
+    if (thin >= 0) throw userErr(`${byAddr.get(stocks[thin].toLowerCase())?.ticker || 'One stock'} is too thinly traded for this pot right now. Pick other stocks or lower the pot.`);
+    const open = marketOpen(), bps = slippageBps(open);
+    return { quotes, outs, minOut: outs.map(o => o * (10_000n - bps) / 10_000n), bps, open };
+  }
   /** Mainnet caps for a pot of [{ticker, value}] (USD). Returns a user-facing message or null. Sync, cached caps. */
   function capErr(gifts) {
     if (!MAINNET) return null;
@@ -301,15 +343,17 @@ export async function initChain({ dir, log = console.log } = {}) {
     const stocks = perm.map(id => getAddress(dep.stocks[gifts[id].ticker].address));
     const amounts = perm.map(id => BigInt(Math.round(gifts[id].value * 100)) * 10_000n);
     if (amounts.some(a => a <= 0n)) throw new Error('gift amount must be > 0');
-    const quotes = await Promise.all(stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, amounts[i]] })));
-    const open = MAINNET && marketOpen(), bps = MAINNET ? slippageBps(open) : SLIPPAGE_BPS;
-    if (MAINNET && quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
-    const minOut = quotes.map((x, i) => x * (10_000n - bps - extraBps(gifts[perm[i]].ticker)) / 10_000n);
+    let quotes, minOut, outs = null, open = false, bps = SLIPPAGE_BPS;
+    if (MAINNET) ({ quotes, outs, minOut, bps, open } = await priceSwaps(stocks, amounts));
+    else {
+      quotes = await Promise.all(stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, amounts[i]] })));
+      minOut = quotes.map(x => x * (10_000n - bps) / 10_000n);
+    }
     const total = amounts.reduce((a, b) => a + b, 0n);
     const roomId = keccak256(toHex(`stockjack:${room.code}:${room.seed}:${crypto.randomBytes(16).toString('hex')}`));
     const base = gifts.map(g => ({ ticker: g.ticker, value: g.value })); // the game's own draw, kept so a tokens plan can be rebuilt or undone
     room._plan = { mode: 'usdc', roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), base, stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
-    if (MAINNET) Object.assign(room._plan, { mainnet: true, bps: Number(bps), marketOpen: open, quotes: quotes.map(String), expiresAt: room._plan.at + PLAN_TTL_MS });
+    if (MAINNET) Object.assign(room._plan, { mainnet: true, bps: Number(bps), marketOpen: open, quotes: quotes.map(String), sim: outs.map(String), expiresAt: room._plan.at + PLAN_TTL_MS });
     await issued(room, roomId);
     return room._plan;
   }
@@ -321,11 +365,11 @@ export async function initChain({ dir, log = console.log } = {}) {
     if (!MAINNET || !p) return p;
     if (room.host?.chain?.status === 'confirming') throw userErr('Your wallet already sent the pot. Waiting for it to land.');
     if (p.mode === 'tokens') { await planTokens(room, p.hostAddr || room.host.chain.hostAddr, { keep: true }); log(`chain: room ${room.code} tokens plan re-priced`); return room._plan; }
-    const quotes = await Promise.all(p.stocks.map((s, i) => pub.readContract({ address: dep.router, abi: ABI, functionName: 'quote', args: [s, BigInt(p.amounts[i])] })));
-    if (quotes.some(x => x <= 0n)) throw userErr('Could not get a price for one of the stocks. Try again.');
-    const open = marketOpen(), bps = slippageBps(open), at = Date.now();
-    Object.assign(p, { minOut: quotes.map((x, i) => String(x * (10_000n - bps - extraBps(p.gifts[p.perm[i]].ticker)) / 10_000n)), quotes: quotes.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
-    log(`chain: room ${room.code} plan re-quoted (${open ? 'market open, 1%' : 'market closed, 2%'})`);
+    const { quotes, outs, minOut, bps, open } = await priceSwaps(p.stocks, big(p.amounts));
+    if (room._plan !== p) return room._plan; // the plan was replaced while the simulation ran
+    const at = Date.now();
+    Object.assign(p, { minOut: minOut.map(String), quotes: quotes.map(String), sim: outs.map(String), bps: Number(bps), marketOpen: open, at, expiresAt: at + PLAN_TTL_MS });
+    log(`chain: room ${room.code} plan re-simulated (${open ? 'market open, 1%' : 'market closed, 2%'})`);
     return p;
   }
   const big = a => a.map(BigInt);
@@ -806,7 +850,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address} rpc ${rpcs.map(hostOf).join(' > ')}`);
   return {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
-    refundOrphans, orphanWatch, watching: () => watchers.size,
+    refundOrphans, orphanWatch, watching: () => watchers.size, simSwaps,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,
