@@ -18,7 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
-import { createPublicClient, createWalletClient, http, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, parseEther } from 'viem';
+import { createPublicClient, createWalletClient, http, fallback, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, parseEther } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
 const ABI = parseAbi([
@@ -111,7 +111,12 @@ export async function initChain({ dir, log = console.log } = {}) {
   if ((env.CHAIN || '').toLowerCase() === 'off') { log('chain: off (CHAIN=off)'); return null; }
   const chainId = +(env.CHAIN_ID || 84532);
   const MAINNET = chainId === MAINNET_ID;
-  const rpc = env.RPC_URL || (chainId === 84532 ? 'https://sepolia.base.org' : MAINNET ? 'https://mainnet.base.org' : 'http://127.0.0.1:8545');
+  // RPC_URL is one endpoint or a list (comma / space separated), tried in order: put a keyed RPC first and the public
+  // one last (audit F-08). The URLs are never logged or sent to clients (a key may be part of them).
+  const rpcs = (env.RPC_URL || '').split(/[\s,]+/).filter(Boolean);
+  if (!rpcs.length) rpcs.push(chainId === 84532 ? 'https://sepolia.base.org' : MAINNET ? 'https://mainnet.base.org' : 'http://127.0.0.1:8545');
+  const rpc = rpcs[0];
+  const transport = o => rpcs.length > 1 ? fallback(rpcs.map(u => http(u, o)), { rank: false }) : http(rpc, o);
   // CHAIN_FILE (mainnet only) points at another deployment file, e.g. a gitignored anvil fork deployment
   const depFile = MAINNET && env.CHAIN_FILE ? path.resolve(env.CHAIN_FILE) : path.join(dir, 'chain', chainId + '.json');
   // mainnet never falls back to the testnet relayer key
@@ -121,9 +126,9 @@ export async function initChain({ dir, log = console.log } = {}) {
   try { key = fs.readFileSync(keyFile, 'utf8').trim(); if (!key.startsWith('0x')) key = '0x' + key; } catch { log('chain: off (no key file)'); return null; }
   const account = privateKeyToAccount(key); key = null;
   const explorer = dep.explorer || (chainId === 84532 ? 'https://sepolia.basescan.org' : null);
-  const chain = { id: chainId, name: dep.name, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: [rpc] } } };
-  const pub = createPublicClient({ chain, transport: http(rpc, { retryCount: 2, timeout: 20_000 }) });
-  const wallet = createWalletClient({ account, chain, transport: http(rpc, { retryCount: 1, timeout: 20_000 }) });
+  const chain = { id: chainId, name: dep.name, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: rpcs } } };
+  const pub = createPublicClient({ chain, transport: transport({ retryCount: 2, timeout: 20_000 }) });
+  const wallet = createWalletClient({ account, chain, transport: transport({ retryCount: 1, timeout: 20_000 }) });
   try { const got = await pub.getChainId(); if (got !== chainId) { log(`chain: off (rpc chainId ${got} != ${chainId})`); return null; } }
   catch (e) { log('chain: off (rpc unreachable: ' + e.shortMessage + ')'); return null; }
   const v3 = (dep.escrowVersion || 0) >= 3;
@@ -484,19 +489,48 @@ export async function initChain({ dir, log = console.log } = {}) {
   }
   /** Host flow: poll for the host's PotOpened(room) and verify it. Resolves potId, rejects on timeout /
    *  cancel. room._plan.tx (if the client reported it) is checked first for a quick revert signal. */
+  /* Audit F-08: anyone can park a room in 'ready' (the allowlisted host address is public), and every watcher polls
+   * eth_getLogs. Two brakes: (1) all watchers share one poll gate, so together they poll no faster than
+   * HOST_WATCH_ACTIVE (3) watchers would, however many there are; (2) at most HOST_WATCH_MAX watchers (mainnet 8,
+   * 0 = no limit): a new one pushes out the oldest that is still only 'ready', else the oldest watching for over
+   * 3 minutes (its host reconnects the wallet; a pot that lands anyway is refunded by refundOrphans). Nobody is locked out by somebody else's idle rooms. */
+  const WATCH_ACTIVE = Math.max(1, +(env.HOST_WATCH_ACTIVE ?? 3)), WATCH_MAX = +(env.HOST_WATCH_MAX ?? (MAINNET ? 8 : 0));
+  const watchers = new Map(); // room -> {at, onUpdate}
+  let gate = Promise.resolve();
+  const pollSlot = everyMs => { const turn = gate; gate = turn.then(() => sleep(everyMs / WATCH_ACTIVE)); return turn; };
   function watchHost(room, onUpdate, { timeoutMs = 30 * 60e3, everyMs = +(env.FUND_POLL_MS || 2500) } = {}) {
     if (funding.has(room)) return funding.get(room);
+    const fail = p => p.catch(e => {
+      if (funding.get(room) === p) funding.delete(room);
+      if (watchers.get(room) === me) watchers.delete(room);
+      if (!e.quiet) { log('chain: host funding failed for ' + room.code + ': ' + e.message); if (typeof room.host.chain === 'object' && room.host.chain.potId == null) { room.host.chain.status = 'awaiting'; room.host.chain.err = e.message; } onUpdate(true); }
+    });
+    const me = { at: Date.now(), onUpdate };
+    if (WATCH_MAX > 0 && watchers.size >= WATCH_MAX) {
+      // oldest idle ('ready') room first; else one that claims its pot was sent over 3 minutes ago (Base confirms in seconds)
+      const byAge = [...watchers].sort((a, b) => a[1].at - b[1].at);
+      const [old, w] = byAge.find(([r]) => r.host?.chain?.status === 'ready') || byAge.find(([, x]) => Date.now() - x.at > 180e3) || [];
+      if (!old) { const p = Promise.reject(new Error('Too many pots are being funded right now. Try again in a minute.')); fail(p); return p; }
+      watchers.delete(old); funding.delete(old);
+      old.host.chain.status = 'awaiting'; old.host.chain.err = 'Connect your wallet again';
+      log(`chain: room ${old.code} funding watch dropped (${WATCH_MAX} rooms waiting for a pot)`);
+      try { w.onUpdate(true); } catch {}
+    }
+    watchers.set(room, me);
     const p = (async () => {
       const t0 = Date.now();
       while (Date.now() - t0 < timeoutMs) {
+        await pollSlot(everyMs);
         const c = room.host.chain;
-        if (typeof c !== 'object' || !room._plan || !['ready', 'confirming'].includes(c.status)) throw Object.assign(new Error('funding stopped'), { quiet: true });
+        if (watchers.get(room) !== me || typeof c !== 'object' || !room._plan || !['ready', 'confirming'].includes(c.status)) throw Object.assign(new Error('funding stopped'), { quiet: true });
         try {
           const evs = await findLogs('PotOpened', { room: room._plan.roomId }, room._plan.fromBlock, room._plan.escrow);
           for (const ev of evs) {
             if (room._refunds?.[String(ev.args.potId)]) continue; // already being refunded as an orphan
             const bad = await verifyPot(room, ev, room._plan.escrow);
             if (bad) { log(`chain: room ${room.code} pot ${ev.args.potId} rejected: ${bad}`); c.err = 'That pot does not match this game (' + bad + ')'; onUpdate(true); continue; }
+            if (watchers.get(room) !== me) throw Object.assign(new Error('funding stopped'), { quiet: true });
+            watchers.delete(room);
             room._fund = { roomId: room._plan.roomId, fromBlock: room._plan.fromBlock, tx: ev.transactionHash, at: Date.now() };
             return setFunded(room, ev.args.potId, ev.transactionHash, onUpdate);
           }
@@ -504,20 +538,17 @@ export async function initChain({ dir, log = console.log } = {}) {
             const r = await pub.getTransactionReceipt({ hash: room._plan.tx }).catch(() => null);
             if (r && r.status !== 'success') { room._plan.tx = null; c.status = 'ready'; c.err = 'The wallet transaction failed. Try again.'; onUpdate(true); }
           }
-        } catch (e) { log('chain: watch error ' + (e.shortMessage || e.message) + (e.details ? ' (' + String(e.details).slice(0, 160) + ')' : '')); }
+        } catch (e) { if (e.quiet) throw e; log('chain: watch error ' + (e.shortMessage || e.message) + (e.details ? ' (' + String(e.details).slice(0, 160) + ')' : '')); }
         await sleep(everyMs);
       }
       throw new Error('Funding timed out. Try again.');
     })();
     funding.set(room, p);
-    p.catch(e => {
-      if (funding.get(room) === p) funding.delete(room);
-      if (!e.quiet) { log('chain: host funding failed for ' + room.code + ': ' + e.message); if (typeof room.host.chain === 'object' && room.host.chain.potId == null) { room.host.chain.status = 'awaiting'; room.host.chain.err = e.message; } onUpdate(true); }
-    });
+    fail(p);
     return p;
   }
   /** Host cancelled funding: forget the plan watcher. */
-  function stopWatch(room) { if (room.host?.chain?.potId == null) funding.delete(room); }
+  function stopWatch(room) { if (room.host?.chain?.potId == null) { funding.delete(room); watchers.delete(room); } }
 
   /* ---------------- sponsored demo pot (relayer funds it) ---------------- */
   // room._fund = {roomId, fromBlock, tx} is persisted (onUpdate(true) = write to disk now)
@@ -747,10 +778,11 @@ export async function initChain({ dir, log = console.log } = {}) {
     return pub.readContract({ address: escrowOf(room), abi: ABI, functionName: 'cancelled', args: [BigInt(potId)] }).catch(() => false);
   }
 
-  log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address}`);
+  const hostOf = u => { try { return new URL(u).host; } catch { return '?'; } };
+  log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address} rpc ${rpcs.map(hostOf).join(' > ')}`);
   return {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
-    refundOrphans, orphanWatch,
+    refundOrphans, orphanWatch, watching: () => watchers.size,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,

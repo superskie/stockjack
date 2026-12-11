@@ -56,6 +56,7 @@ function thinPools(list, picked) {
 /* Audit F-01: "Play again" reuses the room code and drops potId/perm, so unclaimed gifts of a funded pot could never be claimed. */
 function againBlocked(room) {
   if (room.host?.chain?.potId == null || room.phase === 'lobby') return null;
+  if (room.phase === 'aborted') return 'This game was cancelled. Send the refund from your wallet first.';
   if (room.phase !== 'end') return 'The game is still running.';
   const bot = pid => room.players.find(p => p.id === pid)?.bot;
   const unclaimed = (room.gifts || []).some(g => g.open && g.owner && !bot(g.owner) && room.claims?.[g.owner]?.status !== 'done');
@@ -67,8 +68,21 @@ const legacyAuth = room => !room._auth || room._auth.legacy;
 /** Does `key` prove ownership of player pid? */
 const playerOk = (room, pid, key) => { const s = room._auth?.p?.[pid]; return s ? same(key, s) : legacyAuth(room); };
 // The pages.dev front proxy (cf/_worker.js) passes the visitor IP in x-sj-ip, trusted only with the shared secret.
-const PROXY_SECRET = (() => { try { return fs.readFileSync(path.join(os.homedir(), '.stockjack', 'proxy.secret'), 'utf8').trim(); } catch { return ''; } })();
-const ipOf = req => String((PROXY_SECRET && req.headers['x-sj-proxy'] === PROXY_SECRET && req.headers['x-sj-ip']) || req.headers['cf-connecting-ip'] || req.headers['x-forwarded-for'] || req.socket.remoteAddress).split(',')[0].trim();
+const PROXY_SECRET = (() => { try { return fs.readFileSync(process.env.PROXY_SECRET_FILE || path.join(os.homedir(), '.stockjack', 'proxy.secret'), 'utf8').trim(); } catch { return ''; } })();
+// Audit F-07: forwarded headers are client-supplied, so without the secret the only IP we believe is the socket's
+// (127.0.0.1 for anything that came through the tunnel without the pages.dev proxy: those visitors share one bucket).
+const ipOf = req => { const viaProxy = PROXY_SECRET && same(String(req.headers['x-sj-proxy'] || ''), PROXY_SECRET) && String(req.headers['x-sj-ip'] || '').split(',')[0].trim(); return viaProxy || String(req.socket.remoteAddress || '').replace(/^::ffff:/, ''); };
+/* ---- per-IP sliding windows (audit F-07 / F-08): room lookups, socket connects, mainnet pot plans + wallet checks. No global bucket, so one visitor cannot lock out another. ---- */
+const ipLog = new Map(); // kind -> Map(ip -> [timestamps])
+function ipHit(kind, ip, max, windowMs) {
+  if (!(max > 0)) return false;
+  let m = ipLog.get(kind); if (!m) ipLog.set(kind, m = new Map());
+  const now = Date.now(), l = (m.get(ip) || []).filter(t => now - t < windowMs);
+  if (l.length >= max) { m.set(ip, l); return true; }
+  l.push(now); m.set(ip, l); return false;
+}
+setInterval(() => { const now = Date.now(); for (const m of ipLog.values()) for (const [ip, l] of m) if (!l.length || now - l.at(-1) > 3600e3) m.delete(ip); for (const [ip, l] of claimHits) if (!l.length || now - l.at(-1) > 60e3) claimHits.delete(ip); }, 600e3).unref();
+const LIM = { room: +(process.env.ROOM_LOOKUPS_PER_MIN ?? 60), ws: +(process.env.WS_PER_IP_MIN ?? 120), plan: +(process.env.PLAN_PER_IP_10MIN ?? 12), prep: +(process.env.MAINNET_PREP_PER_IP_HOUR ?? 30) };
 /* ---- relayer drain caps (per hour, in memory) ---- */
 const CAPS = {
   sponsor: [+process.env.SPONSOR_PER_HOUR || 6, +process.env.SPONSOR_PER_IP_HOUR || 3, 'Demo pots are taking a breather. Connect a wallet or try again in a few minutes.'],
@@ -87,6 +101,7 @@ const fundLocked = room => room.phase === 'lobby' && typeof room.host?.chain ===
 // G.view plus claim receipts (kept outside the pure game core)
 function viewOf(room) {
   const v = G.view(room);
+  if (room.phase === 'aborted') { v.phase = 'play'; v.aborted = true; v.msLeft = 0; } // clients know lobby / play / end: a cancelled game is a frozen board with a flag
   // the escrow slot of each gift is secret until the game is over (it is public on chain from the funding tx)
   if (room.phase === 'end' && room._plan?.perm) for (const g of v.gifts) g.escrowIdx = room._plan.perm.indexOf(g.id);
   if (MAINNET) v.net = { ...CHAIN.info(), footer: MAINNET_FOOTER, eligibleText: ELIGIBLE_TEXT, hostEligible: !!room._attest?.host };
@@ -144,6 +159,7 @@ function recoverChain(entry) {
     if (['ready', 'confirming'].includes(c.status)) { console.log('chain: resuming host funding watch for ' + room.code); watchHostFunding(entry, room); }
     return;
   }
+  if (room.phase === 'aborted') return watchCancel(entry, room, 3 * 60e3); // a cancel ticket is out (audit F-02): only the lobby comes next
   try { if (CHAIN.recoverFunding(room, onChain(entry, room))) console.log('chain: recovering funding for ' + room.code); } catch (e) { console.log('chain: recover error', e.message); }
   for (const [pid, c] of Object.entries(room.claims || {})) if (c.status === 'pending') reconcileClaim(entry, room, pid);
 }
@@ -268,6 +284,7 @@ function fundCmd(entry, room, ws, m) {
       Object.assign(room._attest.host, { address: m.address, addrAt: Date.now() }); store.flush(room);
     }
     if (!MAINNET) { const cap = capHit('prep', ws.ip); if (cap) return { err: cap }; } // mainnet spends nothing here; a shared cap let strangers block the host (audit F-03)
+    else if (ipHit('prep', ws.ip, LIM.prep, 3600e3)) return { err: 'Too many wallet checks from this network. Try again in a few minutes.' }; // per IP only (audit F-08): each one costs RPC reads and may start a 30 minute watch
     prepareFunding(entry, room, m.address);
     return { ok: true };
   }
@@ -283,22 +300,55 @@ function fundCmd(entry, room, ws, m) {
 }
 /** Host stops a funded game before it ends and nobody claimed: the escrow refunds every gift to the
  *  pot host (oracle-signed cancel). Host-funded: the host's wallet sends cancel (ticket in {t:'cancelTicket'}),
- *  then {t:'abortSent'}. Sponsored: the relayer cancels. Then the room goes back to the lobby. */
+ *  then {t:'abortSent'}. Sponsored: the relayer cancels. Then the room goes back to the lobby.
+ *  Audit F-02: a cancel ticket is FINAL for the room. Before the oracle signs, the room leaves 'play' for the
+ *  server-side phase 'aborted': no more turns (G.act / G.tick need 'play'), it can never reach 'end', and
+ *  /api/claim refuses it. From 'aborted' the only way on is the lobby, once the escrow says the pot is cancelled.
+ *  The host may ask for a fresh ticket while aborted (escrow v6 tickets expire after 10 minutes). */
+const cancelWatch = new WeakSet();
+function watchCancel(entry, room, ms = 12 * 60e3) {
+  if (cancelWatch.has(room)) return;
+  cancelWatch.add(room);
+  (async () => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (entry.room !== room) return null; if (await CHAIN.isCancelled(room)) return true; await new Promise(r => setTimeout(r, 2000)); } return false; })()
+    .catch(() => false).then(ok => {
+      cancelWatch.delete(room);
+      if (ok == null || entry.room !== room) return;
+      if (ok) { console.log('chain: host cancelled pot ' + room.code); entry.room = freshRound(room); }
+      else toHosts(entry, { t: 'error', err: 'The cancel did not land. Cancel again to get a fresh refund ticket.' });
+      broadcast(entry); store.flush(entry.room);
+    });
+}
 function abortCmd(entry, room, ws, m) {
   const c = room.host.chain;
+  if (m.t === 'abortSent' && room.phase === 'lobby') return { ok: true }; // the cancel was already seen on chain
   if (!CHAIN || typeof c !== 'object' || c.potId == null) { if (room.phase === 'play') { entry.room = freshRound(room); return { ok: true }; } return { err: 'Nothing to cancel' }; }
   if (room.phase === 'end') return { err: 'The game is over. Gifts go to the players now.' };
+  if (room.phase !== 'play' && room.phase !== 'aborted') return { err: 'Nothing to cancel' };
   if (Object.keys(room.claims || {}).length) return { err: 'Someone already claimed' };
   if (m.t === 'abort') {
-    c.cancel = 'pending'; broadcast(entry);
-    (c.fundedBy === 'host' ? CHAIN.cancelTicket(room).then(t => { toHosts(entry, { t: 'cancelTicket', escrow: t.escrow, potId: t.potId, chainId: t.chainId, data: t.data }); })
+    const now = Date.now();
+    if (now - (room._abortAt || 0) < 3000) return { ok: true }; // one ticket request at a time
+    const was = room.phase;
+    // final BEFORE anything is signed (and on disk, so a restart cannot resume the game either)
+    room._abortAt = now; room.phase = 'aborted'; room.deadline = 0; c.cancel = 'pending';
+    broadcast(entry); store.flush(room);
+    let issued = false;
+    (c.fundedBy === 'host' ? CHAIN.cancelTicket(room).then(t => { issued = true; console.log(`chain: cancel ticket issued for ${room.code} pot ${t.potId}${t.deadline ? ', valid until ' + new Date(t.deadline * 1000).toISOString() : ''}. The game is over for this room.`);
+        toHosts(entry, { t: 'cancelTicket', escrow: t.escrow, potId: t.potId, chainId: t.chainId, data: t.data, ...(t.deadline ? { deadline: t.deadline } : {}) }); watchCancel(entry, room); })
       : CHAIN.cancelSponsored(room).then(x => { console.log('chain: sponsored pot cancelled ' + room.code + ' ' + x.tx); if (entry.room === room) { entry.room = freshRound(room); broadcast(entry); } }))
-      .catch(e => { c.cancel = null; toHosts(entry, { t: 'error', err: e.shortMessage ? 'Cancel failed. Try again.' : e.message }); broadcast(entry); });
+      .catch(async e => {
+        // No ticket left the server (host-funded: signing failed; sponsored: the relayer is the only holder). The game may
+        // go on unless the pot is cancelled on chain after all, or an earlier ticket of this room is still out there.
+        if (entry.room !== room) return;
+        if (await CHAIN.isCancelled(room)) { entry.room = freshRound(room); return broadcast(entry); }
+        if (!issued && was === 'play' && room.phase === 'aborted') { room.phase = 'play'; room.deadline = Date.now() + G.TURN_MS; c.cancel = null; delete room._abortAt; }
+        toHosts(entry, { t: 'error', err: e.shortMessage ? 'Cancel failed. Try again.' : e.message }); broadcast(entry); store.flush(room);
+      });
     return { ok: true };
   }
-  // abortSent: wait until the escrow says cancelled, then back to the lobby
-  (async () => { for (let i = 0; i < 60; i++) { if (await CHAIN.isCancelled(room)) return true; await new Promise(r => setTimeout(r, 2000)); } return false; })()
-    .then(ok => { if (entry.room !== room) return; if (ok) { console.log('chain: host cancelled pot ' + room.code); entry.room = freshRound(room); } else { c.cancel = null; toHosts(entry, { t: 'error', err: 'The cancel did not land. Try again.' }); } broadcast(entry); });
+  // abortSent: wait until the escrow says cancelled, then back to the lobby. Never back to play.
+  if (room.phase !== 'aborted') return { err: 'Cancel the game first' };
+  watchCancel(entry, room);
   return { ok: true };
 }
 /** Same players and settings, fresh gifts, back to the lobby (play again / cancelled game). Keeps the secrets. */
@@ -317,6 +367,7 @@ const server = http.createServer((req, res) => {
   // API
   if (u.pathname.startsWith('/api/room/')) {
     const code = u.pathname.split('/')[3]?.toUpperCase();
+    if (ipHit('room', ipOf(req), LIM.room, 60e3)) return json(res, 429, { ok: false, err: 'Too many tries. Wait a minute.' }); // 4-letter codes are enumerable (audit F-07)
     const e = getEntry(code);
     return e ? json(res, 200, { ok: true, code, phase: e.room.phase, players: e.room.players.length, host: e.room.hostPid ? e.room.host.name : null }) : json(res, 404, { ok: false, err: 'No room with that code' });
   }
@@ -366,6 +417,7 @@ wss.on('connection', (ws, req) => {
   const send = o => ws.readyState === 1 && ws.send(JSON.stringify(o));
 
   ws.ip = ipOf(req);
+  if (ipHit('ws', ws.ip, LIM.ws, 60e3)) { send({ t: 'error', err: 'Too many connections. Wait a minute.', fatal: true }); return ws.close(); }
   if (role === 'tv') {
     const want = (q.get('code') || '').toUpperCase();
     entry = want && getEntry(want);
@@ -433,6 +485,7 @@ wss.on('connection', (ws, req) => {
           const probe = structuredClone(room); r = G.start(probe, now);
           const list = r.ok ? probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) })) : null;
           if (r.ok && MAINNET) { const ce = thinPools(list, room.host.stocks) || CHAIN.capErr(list); if (ce) r = { err: ce }; }
+          if (r.ok && MAINNET && ipHit('plan', ws.ip, LIM.plan, 600e3)) r = { err: 'Too many pots set up from this network. Try again in a few minutes.' }; // each plan is a batch of RPC quotes (audit F-08)
           if (r.ok) planPot(entry, room, list);
         } else r = G.start(room, now);
       }
@@ -445,7 +498,8 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
       else if (m.t === 'again') { const why = againBlocked(room); if (why) r = { err: why }; else entry.room = freshRound(room); }
     } else if (!ws.isTv) {
-      if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
+      if (room.phase === 'aborted' && ['unwrap', 'steal', 'swap', 'keep'].includes(m.t)) r = { err: 'The host cancelled this game. The pot goes back to the host.' };
+      else if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'look' && now - (ws.lookAt || 0) < 100) return; // phones coalesce picks, anything faster is spam
       else if (m.t === 'look' && (ws.lookAt = now)) r = G.setLook(room, pid, { hat: m.hat == null ? null : +m.hat, color: m.color == null ? null : String(m.color) });
       else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
@@ -576,4 +630,6 @@ setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.pi
 }
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { store.flush(); process.exit(0); });
 
-server.listen(PORT, () => console.log('Stockjack on http://localhost:' + PORT));
+// Audit F-07: loopback only. The cloudflared tunnel and the health checks connect to localhost; HOST=0.0.0.0 opens it up again.
+const HOST = process.env.HOST || '127.0.0.1';
+server.listen(PORT, HOST, () => console.log('Stockjack on http://localhost:' + PORT + (HOST === '127.0.0.1' ? '' : ' (listening on ' + HOST + ')')));

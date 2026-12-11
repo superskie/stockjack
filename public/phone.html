@@ -844,6 +844,7 @@ function floatEmote(ev){const e=EMOTES.find(x=>x[0]===ev.e);if(!e)return;const p
 
 function onState(s){
  const prev=S;S=s;deadline=Date.now()+(s.msLeft||0);window.__S=s;
+ if(s.aborted&&!(prev&&prev.aborted))toast('The host cancelled this game. The pot goes back to the host.',6000);
  if(lookQ){const mine=s.players.find(p=>p.id===pid);if(mine)Object.assign(mine,lookQ)} /* a pick that is not sent yet */
  const maxId=Math.max(0,...s.events.map(e=>e.id));
  /* 'again' starts a fresh room with fresh event ids: take a new baseline */

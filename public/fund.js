@@ -331,7 +331,7 @@
       if (!prov) { prov = walletKind === 'inj' && injected() ? window.ethereum : await loadBA(m.chainId); const a = await prov.request({ method: 'eth_requestAccounts' }); addr = a && a[0]; }
       const h = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: m.escrow, data: m.data, value: '0x0' }] });
       O.send({ t: 'abortSent', tx: h }); O.toast('Refund sent. Back to the lobby soon.');
-    } catch (e) { O.toast(e && e.code === 4001 ? 'Cancel stopped. The game goes on.' : 'The refund did not go through. Try again.'); }
+    } catch (e) { O.toast(e && e.code === 4001 ? 'Refund not sent yet. This game is cancelled, send the refund to get your pot back.' : 'The refund did not go through. Try again.'); }
     cancelBusy = false;
   }
 
