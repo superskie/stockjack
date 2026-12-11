@@ -33,6 +33,35 @@ const NET_TICKERS = MAINNET ? G.FAMILY.filter(t => CHAIN.tickers.includes(t)) : 
 const ELIGIBLE_ERR = 'Confirm you are 18+, not a US person, and not in a restricted or sanctioned country';
 /** Keep a room's stock pick inside the mainnet list ('all' = every listed stock). */
 function netStocks(room) { if (!MAINNET) return; const st = room.host.stocks; const pick = Array.isArray(st) ? st.filter(t => NET_TICKERS.includes(t)) : []; room.host.stocks = pick.length ? pick : NET_TICKERS.slice(); }
+/* Audit F-04: the NVDAc pool is thin. Its swaps miss the spot quote by ~1.2% per $10 and two NVDA swaps in one pot are both
+ * quoted at the pre-swap price, so keep NVDA to at most $THIN_MAX per pot: the cheapest gift may stay NVDA, other NVDA gifts move
+ * to another picked stock (unused ones first). Values never move, only tickers. */
+const THIN = { NVDA: 10 };
+function thinPools(list, picked) {
+  for (const [t, max] of Object.entries(THIN)) {
+    const idx = list.map((g, i) => i).filter(i => list[i].ticker === t);
+    if (idx.reduce((a, i) => a + list[i].value, 0) <= max) continue;
+    idx.sort((a, b) => list[a].value - list[b].value);
+    const keep = list[idx[0]].value <= max ? idx[0] : -1;
+    const pool = (Array.isArray(picked) && picked.length ? picked : NET_TICKERS).filter(x => x !== t && !THIN[x]);
+    if (!pool.length) return `${t} can hold $${max} per pot in this beta. Pick one more stock.`;
+    for (const i of idx) {
+      if (i === keep) continue;
+      const used = new Set(list.map(g => g.ticker));
+      list[i] = { ...list[i], ticker: pool.find(x => !used.has(x)) || pool[i % pool.length] };
+    }
+  }
+  return null;
+}
+/* Audit F-01: "Play again" reuses the room code and drops potId/perm, so unclaimed gifts of a funded pot could never be claimed. */
+function againBlocked(room) {
+  if (room.host?.chain?.potId == null || room.phase === 'lobby') return null;
+  if (room.phase !== 'end') return 'The game is still running.';
+  const bot = pid => room.players.find(p => p.id === pid)?.bot;
+  const unclaimed = (room.gifts || []).some(g => g.open && g.owner && !bot(g.owner) && room.claims?.[g.owner]?.status !== 'done');
+  if (unclaimed || room.host.returned?.status === 'pending') return 'Players still have gifts to claim. Wait until everyone claimed, or open a new room.';
+  return null;
+}
 const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; netStocks(r); if (MAINNET) r.host.total = 20; return r; }; // mainnet default pot fits the beta caps ($50 pot, $20 gift)
 const legacyAuth = room => !room._auth || room._auth.legacy;
 /** Does `key` prove ownership of player pid? */
@@ -238,7 +267,7 @@ function fundCmd(entry, room, ws, m) {
       if (m.eligible !== true || !room._attest?.host) return { err: ELIGIBLE_ERR };
       Object.assign(room._attest.host, { address: m.address, addrAt: Date.now() }); store.flush(room);
     }
-    const cap = capHit('prep', ws.ip); if (cap) return { err: cap };
+    if (!MAINNET) { const cap = capHit('prep', ws.ip); if (cap) return { err: cap }; } // mainnet spends nothing here; a shared cap let strangers block the host (audit F-03)
     prepareFunding(entry, room, m.address);
     return { ok: true };
   }
@@ -402,8 +431,9 @@ wss.on('connection', (ws, req) => {
         if (CHAIN && CHAIN.isReady()) { // plan first (dry run with the same seed), the host funds, then play
           netStocks(room);
           const probe = structuredClone(room); r = G.start(probe, now);
-          if (r.ok && MAINNET) { const ce = CHAIN.capErr(probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) }))); if (ce) r = { err: ce }; }
-          if (r.ok) planPot(entry, room, probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) })));
+          const list = r.ok ? probe.gifts.map(g => ({ ticker: g.ticker, value: G.valueOf(probe, g) })) : null;
+          if (r.ok && MAINNET) { const ce = thinPools(list, room.host.stocks) || CHAIN.capErr(list); if (ce) r = { err: ce }; }
+          if (r.ok) planPot(entry, room, list);
         } else r = G.start(room, now);
       }
       else if (m.t === 'host') {
@@ -413,7 +443,7 @@ wss.on('connection', (ws, req) => {
       }
       else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
-      else if (m.t === 'again') { entry.room = freshRound(room); }
+      else if (m.t === 'again') { const why = againBlocked(room); if (why) r = { err: why }; else entry.room = freshRound(room); }
     } else if (!ws.isTv) {
       if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'look' && now - (ws.lookAt || 0) < 100) return; // phones coalesce picks, anything faster is spam
