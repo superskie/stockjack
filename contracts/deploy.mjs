@@ -31,7 +31,7 @@ const PRICES = { NVDA: 180, AAPL: 250, TSLA: 400, GOOGL: 300, AMZN: 230, META: 6
 const LONG = { NVDA: 'NVIDIA' };
 // v3: openPot(room, stocks, amounts, minOut) + checked transfers + oracle-signed host cancel
 // v4: same openPot/claim/cancel ABI, plus owner guards (maxPot, maxGift, openPaused, host allowlist), all off by default
-const ESCROW_VERSION = 5;
+const ESCROW_VERSION = 6;
 
 let nonce = await pub.getTransactionCount({ address: account.address, blockTag: 'pending' });
 const wait = h => pub.waitForTransactionReceipt({ hash: h, timeout: 120_000 }).then(r => { if (r.status !== 'success') throw new Error('tx failed ' + h); return r; });

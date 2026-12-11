@@ -37,7 +37,8 @@ const ABI = parseAbi([
   'function openPotTokens(bytes32 room, address[] stocks, uint256[] amounts) returns (uint256)',
   'function VERSION() view returns (uint256)',
   'function claim(uint256 potId, uint256 giftIdx, address to, bytes sig)',
-  'function cancel(uint256 potId, bytes sig)',
+  'function cancel(uint256 potId, bytes sig)',                    // escrow v3..v5
+  'function cancel(uint256 potId, uint256 deadline, bytes sig)',  // escrow v6: the ticket expires
   'function cancelled(uint256 potId) view returns (bool)',
   'function claimedCount(uint256 potId) view returns (uint256)',
   'function getGift(uint256 potId, uint256 i) view returns ((address token, uint256 amount, bool claimed))',
@@ -52,6 +53,7 @@ const SLIPPAGE_BPS = 100n; // minOut = router quote - 1%
 /* ---------------- mainnet mode (CHAIN_ID=8453): pure helpers, exported for tests ---------------- */
 export const MAINNET_ID = 8453;
 export const WAD = 10n ** 18n;
+export const CANCEL_TTL_S = 10 * 60;              // escrow v6: a cancel ticket is valid for 10 minutes
 export const PLAN_TTL_MS = 5 * 60e3;            // a mainnet plan (minOut) is stale after 5 minutes
 export const FALLBACK_MAX_POT = 50_000_000n;    // $50 when the escrow cap cannot be read
 export const FALLBACK_MAX_GIFT = 20_000_000n;   // $20
@@ -143,9 +145,24 @@ export async function initChain({ dir, log = console.log } = {}) {
     types: { Claim: [{ name: 'potId', type: 'uint256' }, { name: 'giftIdx', type: 'uint256' }, { name: 'to', type: 'address' }] },
     primaryType: 'Claim', message: { potId: BigInt(potId), giftIdx: BigInt(giftIdx), to },
   });
-  const signCancel = (escrow, potId) => account.signTypedData({
-    domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId) },
-  });
+  // escrow v6 (audit F-02): Cancel(potId, deadline). Older escrows (v3..v5, rooms funded there keep using them): Cancel(potId).
+  const signCancel = (escrow, potId, deadline) => deadline != null
+    ? account.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId), deadline: BigInt(deadline) } })
+    : account.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId) } });
+  /** VERSION() of an escrow (cached). 0 for the early testnet escrows that have no VERSION(). A network error is not
+   *  an answer: for the current escrow the deployment file decides, for any other escrow it throws (try again). */
+  const versions = new Map();
+  async function versionOf(escrow) {
+    const k = String(escrow).toLowerCase();
+    if (versions.has(k)) return versions.get(k);
+    let v;
+    try { v = Number(await pub.readContract({ address: escrow, abi: ABI, functionName: 'VERSION' })); }
+    catch (e) {
+      const noFn = !!e.walk?.(x => x?.name === 'ContractFunctionRevertedError' || x?.name === 'ContractFunctionZeroDataError');
+      if (noFn) v = 0; else if (k === String(dep.escrow).toLowerCase() && dep.escrowVersion) return dep.escrowVersion; else throw e;
+    }
+    versions.set(k, v); return v;
+  }
   const txUrl = h => explorer ? `${explorer}/tx/${h}` : null;
   const addrUrl = a => explorer ? `${explorer}/address/${a}` : null;
   /* ---- mainnet: token units (decimals + uiMultiplier), escrow caps, user-facing errors ---- */
@@ -754,7 +771,8 @@ export async function initChain({ dir, log = console.log } = {}) {
       }
     }
   }
-  const orphanWatch = room => (room._issued || []).some(x => Date.now() - x.at < 3 * 3600e3);
+  const ORPHAN_MS = +(env.ORPHAN_WATCH_MS || 3 * 3600e3); // how long a room is scanned (and kept in memory) after its last plan
+  const orphanWatch = room => (room._issued || []).some(x => Date.now() - x.at < ORPHAN_MS);
 
   /** Oracle ticket that lets the pot host cancel (refund every gift) while the game is not over and
    *  nothing was claimed. The caller enforces "game not over". Returns {escrow, potId, sig, data}. */
@@ -763,14 +781,20 @@ export async function initChain({ dir, log = console.log } = {}) {
     if (potId == null) throw new Error('No pot to cancel');
     const escrow = escrowOf(room);
     if ((await pub.readContract({ address: escrow, abi: ABI, functionName: 'claimedCount', args: [BigInt(potId)] })) > 0n) throw new Error('Someone already claimed. The pot cannot be cancelled.');
+    if ((await versionOf(escrow)) >= 6) {
+      // deadline on the chain's clock: the escrow compares it with block.timestamp (a wrong server clock must not stretch it)
+      const deadline = Number((await pub.getBlock({ blockTag: 'latest' })).timestamp) + CANCEL_TTL_S;
+      const sig = await signCancel(escrow, potId, deadline);
+      return { escrow, potId, sig, chainId, deadline, args: [BigInt(potId), BigInt(deadline), sig], data: encodeFunctionData({ abi: ABI, functionName: 'cancel', args: [BigInt(potId), BigInt(deadline), sig] }) };
+    }
     const sig = await signCancel(escrow, potId);
-    return { escrow, potId, sig, chainId, data: encodeFunctionData({ abi: ABI, functionName: 'cancel', args: [BigInt(potId), sig] }) };
+    return { escrow, potId, sig, chainId, args: [BigInt(potId), sig], data: encodeFunctionData({ abi: ABI, functionName: 'cancel', args: [BigInt(potId), sig] }) };
   }
   /** Sponsored pots: the relayer is the pot host and cancels itself. */
   async function cancelSponsored(room) {
     if (MAINNET) throw userErr('There are no sponsored pots on mainnet');
     const t = await cancelTicket(room);
-    const h = await send({ address: t.escrow, abi: ABI, functionName: 'cancel', args: [BigInt(t.potId), t.sig] });
+    const h = await send({ address: t.escrow, abi: ABI, functionName: 'cancel', args: t.args });
     await mined(h); return { tx: h, url: txUrl(h) };
   }
   async function isCancelled(room) {
@@ -784,7 +808,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
     refundOrphans, orphanWatch, watching: () => watchers.size,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
-    escrowOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
+    escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,
     isAddress: a => typeof a === 'string' && isAddress(a, { strict: false }) && !/^0x0{40}$/i.test(a),
   };

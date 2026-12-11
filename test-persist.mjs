@@ -37,7 +37,7 @@ const balOf = (ticker, who) => pub.readContract({ address: dep.stocks[ticker].ad
 // server process control
 let srv, srvLog = '';
 async function startServer(env = {}) {
-  srv = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(new URL(import.meta.url).pathname), env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, CHAIN_ID: String(CHAIN_ID), RPC_URL: RPC, SPONSOR_PER_HOUR: '100', SPONSOR_PER_IP_HOUR: '100', ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+  srv = spawn(process.execPath, ['server.mjs'], { cwd: path.dirname(new URL(import.meta.url).pathname), env: { ...process.env, PORT: String(PORT), DATA_DIR: DATA, CHAIN_ID: String(CHAIN_ID), RPC_URL: RPC, SPONSOR_PER_HOUR: '100', SPONSOR_PER_IP_HOUR: '100', ORPHAN_WATCH_MS: '1' /* the orphan scan (audit F-06) keeps rooms in memory for 3 hours, this test needs the idle GC */, ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
   const mark = srvLog.length;
   srv.stdout.on('data', d => { srvLog += d; }); srv.stderr.on('data', d => { srvLog += d; });
   await until(() => srvLog.slice(mark).includes('Stockjack on'), 20000, 'server boot');

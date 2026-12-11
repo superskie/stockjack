@@ -34,13 +34,16 @@ const newAcct = async (eth = '0x56BC75E2D63100000') => { const k = generatePriva
 const mined = async h => { const r = await pub.waitForTransactionReceipt({ hash: h }); if (r.status !== 'success') throw new Error('reverted ' + h); return r; };
 
 /* ---------------- deployment on the fork ---------------- */
-const relayer = await newAcct(); // oracle + relayer for this test
+// Reuse a deployment made by contracts/deploy-mainnet.mjs on this fork: TEST_KEY_FILE=<its oracle/relayer key file (an anvil test key)>
+// [CHAIN_FILE=contracts/fork-8453.json]. The test then sets the caps it expects ($25 / $10) as the impersonated owner.
+const acctOf = async f => { let k = fs.readFileSync(f, 'utf8').trim(); if (!k.startsWith('0x')) k = '0x' + k; const a = privateKeyToAccount(k); await rpc('anvil_setBalance', [a.address, '0x56BC75E2D63100000']); return { k, a, w: createWalletClient({ account: a, chain, transport: http(RPC) }) }; };
+const relayer = process.env.TEST_KEY_FILE ? await acctOf(process.env.TEST_KEY_FILE) : await newAcct(); // oracle + relayer for this test
 const keyFile = path.join(TMP, 'relayer.key'); fs.writeFileSync(keyFile, relayer.k, { mode: 0o600 });
 const MS = JSON.parse(fs.readFileSync(path.join(DIR, 'contracts/mainnet-stocks.json'), 'utf8'));
 let dep = null, owner = null, depSrc = '';
 try {
   const d = JSON.parse(fs.readFileSync(process.env.CHAIN_FILE || path.join(DIR, 'contracts/fork-8453.json'), 'utf8'));
-  if (((await pub.getCode({ address: d.escrow })) || '0x').length > 4 && getAddress(d.oracle) === relayer.a.address) { dep = d; depSrc = 'contracts/fork-8453.json'; }
+  if (((await pub.getCode({ address: d.escrow })) || '0x').length > 4 && getAddress(d.oracle) === relayer.a.address) { dep = d; depSrc = (process.env.CHAIN_FILE || 'contracts/fork-8453.json') + ', v' + d.escrowVersion + ', reused'; }
 } catch {}
 if (!dep) {
   owner = await newAcct();
@@ -51,9 +54,16 @@ if (!dep) {
   const escrow = await deploy('StockjackEscrow', [owner.a.address, MS.usdc, router, relayer.a.address]);
   await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxPot', args: [25_000_000n] }));
   await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxGift', args: [10_000_000n] }));
-  dep = { chainId: 8453, name: 'Base', explorer: 'https://basescan.org', usdc: MS.usdc, router, escrow, escrowVersion: 4, oracle: relayer.a.address, relayer: relayer.a.address, deployBlock: Number(await pub.getBlockNumber()),
+  dep = { chainId: 8453, name: 'Base', explorer: 'https://basescan.org', usdc: MS.usdc, router, escrow, escrowVersion: 6, oracle: relayer.a.address, relayer: relayer.a.address, deployBlock: Number(await pub.getBlockNumber()),
     stocks: Object.fromEntries(MS.stocks.map(s => [s.ticker, { address: s.address, symbol: s.symbol, name: s.name, decimals: s.decimals, pool: s.pool, tickSpacing: s.tickSpacing }])) };
   depSrc = 'deployed by this test from contracts/out';
+}
+if (!owner) { // reused deployment: the caps this test expects
+  const oa = await pub.readContract({ address: dep.escrow, abi: ESC, functionName: 'owner' });
+  await rpc('anvil_setBalance', [oa, '0x56BC75E2D63100000']); await rpc('anvil_impersonateAccount', [oa]);
+  const ow = createWalletClient({ account: oa, chain, transport: http(RPC) });
+  await mined(await ow.writeContract({ address: dep.escrow, abi: ESC, functionName: 'setMaxPot', args: [25_000_000n] }));
+  await mined(await ow.writeContract({ address: dep.escrow, abi: ESC, functionName: 'setMaxGift', args: [10_000_000n] }));
 }
 const depFile = path.join(TMP, 'fork-8453.json'); fs.writeFileSync(depFile, JSON.stringify(dep, null, 2));
 console.log(`deployment (${depSrc}): escrow ${dep.escrow} router ${dep.router}`);

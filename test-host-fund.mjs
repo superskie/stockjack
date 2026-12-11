@@ -158,6 +158,11 @@ out.links.leftover = ret.gifts.map(x => X(x.tx)); out.pot1 = Number(pot1);
 
 // ---------- round 2: cancel funding, then fund and cancel the game (refund) ----------
 console.log('\n# round 2: back out of funding, then fund and cancel the game');
+// audit F-01: Play again is refused while a player has not claimed, so Sam claims first
+{ const n = errs(tv2).length; send(tv2, { t: 'again' }); await until(() => errs(tv2).length > n, 5000, 'again refused');
+  check(tv2.last.phase === 'end' && /still have gifts to claim/.test(errs(tv2).at(-1).err), 'Play again refused while Sam has not claimed: ' + errs(tv2).at(-1).err);
+  const sc = await post({ code, pid: sam.hello.pid, key: sam.hello.key, address: privateKeyToAccount(generatePrivateKey()).address });
+  check(sc.ok, 'Sam claimed' + (sc.ok ? '' : ': ' + sc.err)); }
 send(tv2, { t: 'again' }); await until(() => tv2.last.phase === 'lobby', 5000, 'again');
 autoOn = false; send(tv2, { t: 'speed', ms: 60000 }); // keep this game running until the host cancels it
 send(tv2, { t: 'start' }); await until(() => tv2.last.host.chain?.status === 'awaiting', 20000, 'awaiting 2');

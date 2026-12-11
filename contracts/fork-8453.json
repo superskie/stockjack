@@ -3,12 +3,12 @@
   "name": "Base",
   "explorer": "https://basescan.org",
   "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
-  "router": "0x4500D4fB4EB8d0a1984570906AFfC63c21aF5e09",
-  "escrow": "0x7B480A7Ee7BBFf009d5a265E112Fa182793bfa65",
-  "escrowVersion": 4,
+  "router": "0x13ec78af5E133f0D893805b3A4Ab12605c8B3BB5",
+  "escrow": "0x4500D4fB4EB8d0a1984570906AFfC63c21aF5e09",
+  "escrowVersion": 6,
   "oracle": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
   "relayer": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
-  "deployBlock": 68640473,
+  "deployBlock": 68651879,
   "stocks": {
     "NVDA": {
       "address": "0xb20000000000000000000078ee7ce2fE4908108C",
@@ -67,15 +67,24 @@
       "tickSpacing": 10
     }
   },
-  "deployedAt": "2026-12-10T16:06:58.459Z",
+  "deployedAt": "2026-12-10T16:39:39.232Z",
+  "escrowDeployBlock": 68935655,
+  "escrowDeployedAt": "2026-12-11T08:41:59.686Z",
   "aeroRouter": "0x698cb2b6dd822994581fea6ea4fc755d1363a92f",
-  "maxPot": "25000000",
-  "maxGift": "10000000",
+  "maxPot": "50000000",
+  "maxGift": "20000000",
   "allowlistOn": true,
   "hosts": [
-    "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC",
-    "0x70997970C51812dc3A010C7d01b50e0d17dc79C8"
+    "0x022def9f2C9742c754819b071ad77B105f815887"
   ],
   "owner": "0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266",
+  "legacyEscrows": [
+    {
+      "address": "0x0caa063fD74a8414af87928EcF396D85940C6408",
+      "version": 5,
+      "deployBlock": 68651879,
+      "deployedAt": "2026-12-10T16:39:39.232Z"
+    }
+  ],
   "note": "LOCAL ANVIL FORK rehearsal. These addresses do not exist on Base mainnet."
 }

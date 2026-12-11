@@ -35,23 +35,41 @@ const newAcct = async (eth = '0x56BC75E2D63100000') => { const k = generatePriva
 const mined = async h => { const r = await pub.waitForTransactionReceipt({ hash: h }); if (r.status !== 'success') throw new Error('reverted ' + h); return r; };
 const balOf = (token, who) => pub.readContract({ address: token, abi: ERC, functionName: 'balanceOf', args: [who] });
 
-/* ---------------- deployment on the fork (always fresh: needs escrow v5) ---------------- */
-const relayer = await newAcct(), owner = await newAcct();
-const keyFile = path.join(TMP, 'relayer.key'); fs.writeFileSync(keyFile, relayer.k, { mode: 0o600 });
+/* ---------------- deployment on the fork (fresh, or the one deploy-mainnet.mjs made: TEST_KEY_FILE [+ CHAIN_FILE]) ---------------- */
 const MS = JSON.parse(fs.readFileSync(path.join(DIR, 'contracts/mainnet-stocks.json'), 'utf8'));
-const art = n => { const j = JSON.parse(fs.readFileSync(path.join(DIR, `contracts/out/${n}.sol/${n}.json`), 'utf8')); return { abi: j.abi, bytecode: j.bytecode.object }; };
-const deploy = async (n, args) => (await mined(await owner.w.deployContract({ ...art(n), args }))).contractAddress;
-const router = await deploy('AeroStockRouter', [owner.a.address, MS.usdc, MS.aeroRouter]);
-for (const s of MS.stocks) await mined(await owner.w.writeContract({ address: router, abi: RTR, functionName: 'setStock', args: [s.address, s.pool, s.tickSpacing] }));
-const escrow = await deploy('StockjackEscrow', [owner.a.address, MS.usdc, router, relayer.a.address]);
-await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxPot', args: [25_000_000n] }));
-await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxGift', args: [10_000_000n] }));
+let relayer, router, escrow, depSrc = 'deployed by this test from contracts/out';
+if (process.env.TEST_KEY_FILE) {
+  let k = fs.readFileSync(process.env.TEST_KEY_FILE, 'utf8').trim(); if (!k.startsWith('0x')) k = '0x' + k;
+  const a = privateKeyToAccount(k); await rpc('anvil_setBalance', [a.address, '0x56BC75E2D63100000']);
+  relayer = { k, a, w: createWalletClient({ account: a, chain, transport: http(RPC) }) };
+  const src = process.env.CHAIN_FILE || path.join(DIR, 'contracts/fork-8453.json'), d = JSON.parse(fs.readFileSync(src, 'utf8'));
+  if (((await pub.getCode({ address: d.escrow })) || '0x').length <= 4 || getAddress(d.oracle) !== a.address) { console.log('TEST_KEY_FILE does not match the deployment in ' + src); process.exit(2); }
+  router = d.router; escrow = d.escrow; depSrc = src + ', reused';
+  // the caps this test expects, and no invite list (as the impersonated owner, on the fork only)
+  const OWN = parseAbi(['function owner() view returns (address)', 'function setAllowlistOn(bool)']);
+  const oa = await pub.readContract({ address: escrow, abi: OWN, functionName: 'owner' });
+  await rpc('anvil_setBalance', [oa, '0x56BC75E2D63100000']); await rpc('anvil_impersonateAccount', [oa]);
+  const ow = createWalletClient({ account: oa, chain, transport: http(RPC) });
+  await mined(await ow.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxPot', args: [25_000_000n] }));
+  await mined(await ow.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxGift', args: [10_000_000n] }));
+  await mined(await ow.writeContract({ address: escrow, abi: OWN, functionName: 'setAllowlistOn', args: [false] }));
+} else {
+  relayer = await newAcct(); const owner = await newAcct();
+  const art = n => { const j = JSON.parse(fs.readFileSync(path.join(DIR, `contracts/out/${n}.sol/${n}.json`), 'utf8')); return { abi: j.abi, bytecode: j.bytecode.object }; };
+  const deploy = async (n, args) => (await mined(await owner.w.deployContract({ ...art(n), args }))).contractAddress;
+  router = await deploy('AeroStockRouter', [owner.a.address, MS.usdc, MS.aeroRouter]);
+  for (const s of MS.stocks) await mined(await owner.w.writeContract({ address: router, abi: RTR, functionName: 'setStock', args: [s.address, s.pool, s.tickSpacing] }));
+  escrow = await deploy('StockjackEscrow', [owner.a.address, MS.usdc, router, relayer.a.address]);
+  await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxPot', args: [25_000_000n] }));
+  await mined(await owner.w.writeContract({ address: escrow, abi: ESC, functionName: 'setMaxGift', args: [10_000_000n] }));
+}
+const keyFile = path.join(TMP, 'relayer.key'); fs.writeFileSync(keyFile, relayer.k, { mode: 0o600 });
 const version = Number(await pub.readContract({ address: escrow, abi: ESC, functionName: 'VERSION' }));
-check(version === 5, 'escrow VERSION() = ' + version + ' (openPotTokens)');
+check(version === 6, 'escrow VERSION() = ' + version + ' (openPotTokens since v5, cancel deadline since v6)');
 const dep = { chainId: 8453, name: 'Base', explorer: 'https://basescan.org', usdc: MS.usdc, router, escrow, escrowVersion: version, oracle: relayer.a.address, relayer: relayer.a.address, deployBlock: Number(await pub.getBlockNumber()),
   stocks: Object.fromEntries(MS.stocks.map(s => [s.ticker, { address: s.address, symbol: s.symbol, name: s.name, decimals: s.decimals, pool: s.pool, tickSpacing: s.tickSpacing }])) };
 const depFile = path.join(TMP, 'fork-8453.json'); fs.writeFileSync(depFile, JSON.stringify(dep, null, 2));
-console.log(`deployment: escrow ${dep.escrow} router ${dep.router}`);
+console.log(`deployment (${depSrc}): escrow ${dep.escrow} router ${dep.router}`);
 const ENV = { CHAIN_ID: '8453', RPC_URL: RPC, CHAIN_FILE: depFile, STOCKJACK_KEY_FILE: keyFile, FUND_POLL_MS: '400' };
 Object.assign(process.env, ENV); delete process.env.CHAIN;
 const T = t => getAddress(dep.stocks[t].address);
