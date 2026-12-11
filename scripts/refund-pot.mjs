@@ -7,15 +7,14 @@
 //   node scripts/refund-pot.mjs <escrow> <potId> --send      sends one claim per unclaimed gift, waits for each
 //
 // Env: RPC_URL (default https://mainnet.base.org when CHAIN_ID=8453, like the server), CHAIN_ID (default 8453),
-//      STOCKJACK_KEY_FILE (default ~/.stockjack/mainnet.key for 8453, ~/.stockjack/relayer.key otherwise; never printed).
+//      STOCKJACK_KEY_FILE (default ~/.stockjack/mainnet.key for 8453, ~/.stockjack/relayer.key otherwise; never printed),
+//      or the split keys of server/keys.mjs: STOCKJACK_ORACLE_KEY_FILE (one file or a comma list: the key that matches
+//      Pot.oracle signs) and STOCKJACK_RELAYER_KEY_FILE (sends and pays gas).
 // --send to a non-local RPC needs CONFIRM_MAINNET=1 (real funds).
-// Note: the key is the running server's relayer too. Run this while no game is claiming (the server retries once on a
+// Note: the relayer key is the running server's relayer too. Run this while no game is claiming (the server retries once on a
 // nonce clash, this script sends one tx at a time and waits for each receipt).
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import { createPublicClient, createWalletClient, http, parseAbi, isAddress, getAddress, hashTypedData, parseEventLogs, formatUnits } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
+import { loadKeys } from '../server/keys.mjs';
 
 const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), pos = args.filter(a => !a.startsWith('--'));
 const die = m => { console.error('refund-pot: ' + m); process.exit(1); };
@@ -28,9 +27,8 @@ const chainId = +(process.env.CHAIN_ID || 8453), MAINNET = chainId === 8453;
 const RPC = process.env.RPC_URL || (MAINNET ? 'https://mainnet.base.org' : chainId === 84532 ? 'https://sepolia.base.org' : 'http://127.0.0.1:8545');
 const LOCAL = /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])[:/]/.test(RPC);
 if (SEND && !LOCAL && process.env.CONFIRM_MAINNET !== '1') die(RPC + ' is not a local RPC. Set CONFIRM_MAINNET=1 to send with real funds.');
-const keyFile = process.env.STOCKJACK_KEY_FILE || path.join(os.homedir(), MAINNET ? '.stockjack/mainnet.key' : '.stockjack/relayer.key');
-let key; try { key = fs.readFileSync(keyFile, 'utf8').trim(); if (!key.startsWith('0x')) key = '0x' + key; } catch { die('cannot read the key file (STOCKJACK_KEY_FILE)'); }
-let account; try { account = privateKeyToAccount(key); } catch { die('the key file does not hold a valid key'); } key = null;
+let keys; try { keys = loadKeys(process.env, MAINNET); } catch (e) { die(/cannot read/.test(e.message) ? 'cannot read the key file (STOCKJACK_KEY_FILE)' : 'the key file does not hold a valid key'); }
+const account = keys.relayer; // sends the claims, pays the gas
 
 const ABI = parseAbi([
   'function claim(uint256 potId, uint256 giftIdx, address to, bytes sig)',
@@ -57,8 +55,9 @@ const host = getAddress(pot.host);
 const gifts = await rd('getGifts', [potId]);
 console.log(`${SEND ? 'SEND' : 'DRY RUN'}  chain ${chainId} ${LOCAL ? '(local rpc)' : '(PUBLIC RPC)'}  escrow ${escrow}  pot ${potId}`);
 console.log(`pot host ${host}  pot oracle ${pot.oracle}  opened ${new Date(Number(pot.createdAt) * 1000).toISOString()}  gifts ${gifts.length}`);
-console.log(`signer / relayer ${account.address}`);
-if (getAddress(pot.oracle) !== account.address) die('this key is not the oracle of that pot: its claims would be rejected (BadSig). Nothing sent.');
+const signer = keys.oracles.find(o => o.address === getAddress(pot.oracle));
+console.log(signer && signer.address === account.address ? `signer / relayer ${account.address}` : `signer ${signer ? signer.address : '(none of ' + keys.oracles.map(o => o.address).join(', ') + ')'}  relayer ${account.address}`);
+if (!signer) die('this key is not the oracle of that pot: its claims would be rejected (BadSig). Nothing sent.');
 
 const types = { Claim: [{ name: 'potId', type: 'uint256' }, { name: 'giftIdx', type: 'uint256' }, { name: 'to', type: 'address' }] };
 const domain = { name: 'Stockjack', version: '1', chainId, verifyingContract: escrow };
@@ -78,7 +77,7 @@ for (const i of todo) {
   // the digest we sign must be the one the escrow checks
   const digest = await rd('claimDigest', [potId, BigInt(i), host]);
   if (digest !== hashTypedData({ domain, types, primaryType: 'Claim', message })) { console.log(`  gift ${i}: FAIL digest mismatch with the escrow (wrong chain id or contract?)`); fails++; continue; }
-  const sig = await account.signTypedData({ domain, types, primaryType: 'Claim', message });
+  const sig = await signer.signTypedData({ domain, types, primaryType: 'Claim', message });
   const call = { address: escrow, abi: ABI, functionName: 'claim', args: [potId, BigInt(i), host, sig], account };
   try { await pub.simulateContract(call); } catch (e) { console.log(`  gift ${i}: FAIL simulation reverted: ${short(e)}`); fails++; continue; }
   if (!SEND) { console.log(`  gift ${i}: would send claim(${potId}, ${i}, ${host}, <oracle sig>) from ${account.address} (simulation ok)`); continue; }

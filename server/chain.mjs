@@ -19,8 +19,8 @@ import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { createPublicClient, createWalletClient, http, fallback, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, decodeFunctionResult, encodeAbiParameters, parseEther } from 'viem';
-import { privateKeyToAccount } from 'viem/accounts';
 import { SWAPSIM_CODE, SWAPSIM_ABI } from './swapsim.mjs';
+import { loadKeys } from './keys.mjs';
 
 const ABI = parseAbi([
   'function mint(address to, uint256 amount)',
@@ -33,6 +33,8 @@ const ABI = parseAbi([
   'function openPaused() view returns (bool)',
   'function allowlistOn() view returns (bool)',
   'function hostAllowed(address) view returns (bool)',
+  'function oracle() view returns (address)',
+  'function owner() view returns (address)',
   'function uiMultiplier() view returns (uint256)',
   'function openPot(bytes32 room, address[] stocks, uint256[] amounts, uint256[] minOut) returns (uint256)',
   'function openPotTokens(bytes32 room, address[] stocks, uint256[] amounts) returns (uint256)',
@@ -123,12 +125,13 @@ export async function initChain({ dir, log = console.log } = {}) {
   const transport = o => rpcs.length > 1 ? fallback(rpcs.map(u => http(u, o)), { rank: false }) : http(rpc, o);
   // CHAIN_FILE (mainnet only) points at another deployment file, e.g. a gitignored anvil fork deployment
   const depFile = MAINNET && env.CHAIN_FILE ? path.resolve(env.CHAIN_FILE) : path.join(dir, 'chain', chainId + '.json');
-  // mainnet never falls back to the testnet relayer key
-  const keyFile = env.STOCKJACK_KEY_FILE || path.join(os.homedir(), MAINNET ? '.stockjack/mainnet.key' : '.stockjack/relayer.key');
-  let dep, key;
+  let dep, keys;
   try { dep = JSON.parse(fs.readFileSync(depFile, 'utf8')); } catch { log('chain: off (no ' + depFile + ')'); return null; }
-  try { key = fs.readFileSync(keyFile, 'utf8').trim(); if (!key.startsWith('0x')) key = '0x' + key; } catch { log('chain: off (no key file)'); return null; }
-  const account = privateKeyToAccount(key); key = null;
+  // Audit F-05: separate roles (server/keys.mjs). `account` = the RELAYER (sends claims, pays gas, no authority).
+  // The ORACLE keyring signs tickets, picked per pot by Pot.oracle. The owner key is never loaded here.
+  // mainnet never falls back to the testnet relayer key.
+  try { keys = loadKeys(env, MAINNET); } catch (e) { log('chain: off (' + (/cannot read/.test(e.message) ? 'no key file' : e.message) + ')'); return null; }
+  const account = keys.relayer, oracles = keys.oracles;
   const explorer = dep.explorer || (chainId === 84532 ? 'https://sepolia.basescan.org' : null);
   const chain = { id: chainId, name: dep.name, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: rpcs } } };
   const pub = createPublicClient({ chain, transport: transport({ retryCount: 2, timeout: 20_000 }) });
@@ -142,15 +145,50 @@ export async function initChain({ dir, log = console.log } = {}) {
   // deployment keep claiming there (same claim ABI), only new pots open on dep.escrow.
   const escrowOf = room => (room.host?.chain && typeof room.host.chain === 'object' && room.host.chain.escrow) || dep.escrow;
   const domain = escrow => ({ name: 'Stockjack', version: '1', chainId, verifyingContract: escrow });
-  const signClaim = (escrow, potId, giftIdx, to) => account.signTypedData({
+  /** The key that may sign for a pot: the escrow checks tickets against Pot.oracle, the oracle recorded when the pot
+   *  was opened, so after a key rotation older pots still need the OLD oracle key. Reads getPot(potId).oracle (cached,
+   *  it never changes) and picks the matching key from the keyring. No matching key = an error BEFORE anything is
+   *  signed or sent. Only when the read itself is impossible and there is a single key, that key is used (as before). */
+  const potOracle = new Map(); // escrow:potId -> oracle address
+  async function oracleFor(escrow, potId) {
+    const k = String(escrow).toLowerCase() + ':' + String(potId);
+    let want = potOracle.get(k);
+    if (!want) {
+      try {
+        const pot = await pub.readContract({ address: escrow, abi: ABI, functionName: 'getPot', args: [BigInt(potId)] });
+        if (/^0x0{40}$/i.test(pot.oracle)) throw new Error('pot ' + potId + ' does not exist on ' + escrow);
+        want = getAddress(pot.oracle); potOracle.set(k, want);
+      } catch (e) {
+        if (oracles.length === 1 && !/does not exist/.test(e.message)) return oracles[0];
+        throw e;
+      }
+    }
+    const signer = oracles.find(o => o.address === want);
+    if (!signer) throw new Error(`no oracle key loaded for pot ${potId} on ${escrow} (the pot expects ${want}): add that key file to STOCKJACK_ORACLE_KEY_FILE`);
+    return signer;
+  }
+  const signClaim = async (escrow, potId, giftIdx, to) => (await oracleFor(escrow, potId)).signTypedData({
     domain: domain(escrow),
     types: { Claim: [{ name: 'potId', type: 'uint256' }, { name: 'giftIdx', type: 'uint256' }, { name: 'to', type: 'address' }] },
     primaryType: 'Claim', message: { potId: BigInt(potId), giftIdx: BigInt(giftIdx), to },
   });
   // escrow v6 (audit F-02): Cancel(potId, deadline). Older escrows (v3..v5, rooms funded there keep using them): Cancel(potId).
-  const signCancel = (escrow, potId, deadline) => deadline != null
-    ? account.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId), deadline: BigInt(deadline) } })
-    : account.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId) } });
+  const signCancel = async (escrow, potId, deadline) => { const signer = await oracleFor(escrow, potId); return deadline != null
+    ? signer.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }, { name: 'deadline', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId), deadline: BigInt(deadline) } })
+    : signer.signTypedData({ domain: domain(escrow), types: { Cancel: [{ name: 'potId', type: 'uint256' }] }, primaryType: 'Cancel', message: { potId: BigInt(potId) } }); };
+  /* New pots record escrow.oracle() as their oracle. If that is not a key we hold (rotation on chain before the server
+   * got the new key file), nobody could ever sign a claim for them: refuse to plan pots until it is. Re-read every minute. */
+  let oracleOk = true, chainOracle = null;
+  async function checkOracle() {
+    try {
+      const o = getAddress(await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'oracle' }));
+      const ok = oracles.some(x => x.address === o);
+      if (o !== chainOracle || ok !== oracleOk) log(ok ? `chain: escrow oracle ${o} is in the keyring (${oracles.length} oracle key${oracles.length > 1 ? 's' : ''} loaded)` : `chain: WARNING the escrow's oracle is ${o} and no loaded oracle key matches. New pots are refused until STOCKJACK_ORACLE_KEY_FILE holds that key.`);
+      chainOracle = o; oracleOk = ok;
+    } catch {} // an escrow without oracle() or an RPC hiccup is not an answer: keep the last one
+    return oracleOk;
+  }
+  const NO_ORACLE = 'Claims are resting right now. Try again later.';
   /** VERSION() of an escrow (cached). 0 for the early testnet escrows that have no VERSION(). A network error is not
    *  an answer: for the current escrow the deployment file decides, for any other escrow it throws (try again). */
   const versions = new Map();
@@ -256,6 +294,11 @@ export async function initChain({ dir, log = console.log } = {}) {
     } catch { return false; }
   }
   if (MAINNET) { await Promise.all([refreshMults(), refreshCaps()]); setInterval(refreshMults, 3600e3).unref(); setInterval(() => refreshCaps().catch(() => {}), 60_000).unref(); }
+  await checkOracle(); setInterval(checkOracle, 60_000).unref();
+  if (MAINNET) { // audit F-05: the admin key has no business in this process
+    try { const ow = getAddress(await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'owner' }));
+      if ([account, ...oracles].some(a => a.address === ow)) log(`chain: WARNING a key loaded by the server (${ow}) is the escrow OWNER. Move ownership to its own key (scripts/rotate-keys.mjs).`); } catch {}
+  }
   // "use stock I own" needs openPotTokens (escrow v5): ask the contract, fall back to the deployment file
   let tokensOk = false;
   if (MAINNET) { try { tokensOk = (await pub.readContract({ address: dep.escrow, abi: ABI, functionName: 'VERSION' })) >= 5n; } catch { tokensOk = (dep.escrowVersion || 0) >= 5; } }
@@ -338,6 +381,7 @@ export async function initChain({ dir, log = console.log } = {}) {
    *  Stores room._plan = {roomId, escrow, perm, gifts, stocks, amounts, minOut, total} (server side only). */
   async function plan(room, gifts, { draft = false } = {}) {
     if (!v3) throw new Error('The escrow needs an upgrade. Use a demo pot or try later.');
+    if (!oracleOk) throw userErr(NO_ORACLE);
     draft = draft && MAINNET;
     if (MAINNET) { if (!draft) await refreshCaps(30_000); const ce = capErr(gifts); if (ce) throw userErr(ce); }
     if (gifts.some(g => !dep.stocks[g.ticker]?.address)) throw new Error('unknown ticker in catalog');
@@ -518,12 +562,13 @@ export async function initChain({ dir, log = console.log } = {}) {
   /** Mainnet: nothing is sent to the host. Checks the invite list, the pause switch and the wallet's real
    *  USDC + ETH, re-quotes a stale plan, then marks the room ready for the host's own approve + openPot. */
   async function prepareHostMainnet(room, address, onUpdate) {
-    if (!ready) throw userErr('Claims are resting right now. Try again later.');
+    if (!ready || !oracleOk) throw userErr(NO_ORACLE);
     if (!room._plan) throw userErr('No pot planned');
     const to = getAddress(address), c = room.host.chain;
     c.status = 'preparing'; c.fundedBy = 'host'; c.hostAddr = to; c.hostUrl = addrUrl(to); delete c.err; delete c.hostUsdc; onUpdate(true);
     // invite list FIRST (audit F-08): one read, and nothing else is spent on an address that is not invited
     if (!(await hostAllowed(to))) throw userErr('This beta is invite only');
+    if (!(await checkOracle())) throw userErr(NO_ORACLE); // fresh read: a pot opened under an oracle we do not hold could never be claimed
     await refreshCaps();
     if (caps.openPaused) throw userErr('New pots are paused right now. Try again later.');
     if (c.mode === 'tokens') { // use stock the wallet already holds: no USDC needed
@@ -863,12 +908,12 @@ export async function initChain({ dir, log = console.log } = {}) {
   }
 
   const hostOf = u => { try { return new URL(u).host; } catch { return '?'; } };
-  log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address} rpc ${rpcs.map(hostOf).join(' > ')}`);
+  log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address} oracle ${oracles.map(o => o.address).join(', ')} rpc ${rpcs.map(hostOf).join(' > ')}`);
   return {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
     refundOrphans, orphanWatch, watching: () => watchers.size, simSwaps, lazyPlan: () => MAINNET && caps.allowlistOn,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
-    escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
+    escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, oracles: () => oracles.map(o => o.address), oracleOk: () => oracleOk, checkOracle, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,
     isAddress: a => typeof a === 'string' && isAddress(a, { strict: false }) && !/^0x0{40}$/i.test(a),
   };
