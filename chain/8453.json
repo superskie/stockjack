@@ -69,8 +69,8 @@
   },
   "deployedAt": "2026-12-10T16:39:39.232Z",
   "aeroRouter": "0x698cb2b6dd822994581fea6ea4fc755d1363a92f",
-  "maxPot": "25000000",
-  "maxGift": "10000000",
+  "maxPot": "50000000",
+  "maxGift": "20000000",
   "allowlistOn": true,
   "hosts": [
     "0x022def9f2C9742c754819b071ad77B105f815887"
