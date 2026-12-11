@@ -129,7 +129,7 @@ footer{text-align:center;font-size:13px;line-height:1.45;color:var(--lav);paddin
 </div>
 <script>
 /* mainnet mode (server on Base 8453): swap the testnet lines for the mainnet notice */
-fetch('/api/chain').then(function(r){return r.json()}).then(function(j){if(!j||!j.mainnet)return;var t=j.footer||'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';document.getElementById('netfoot').textContent=t;document.getElementById('netfine').textContent=t}).catch(function(){});
+fetch('/api/chain').then(function(r){return r.json()}).then(function(j){if(!j||!j.mainnet)return;var t=j.footer||'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $50.';document.getElementById('netfoot').textContent=t;document.getElementById('netfine').textContent=t}).catch(function(){});
 </script>
 <script>
 'use strict';

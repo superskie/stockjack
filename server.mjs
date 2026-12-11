@@ -33,7 +33,7 @@ const NET_TICKERS = MAINNET ? G.FAMILY.filter(t => CHAIN.tickers.includes(t)) : 
 const ELIGIBLE_ERR = 'Confirm you are 18+, not a US person, and not in a restricted or sanctioned country';
 /** Keep a room's stock pick inside the mainnet list ('all' = every listed stock). */
 function netStocks(room) { if (!MAINNET) return; const st = room.host.stocks; const pick = Array.isArray(st) ? st.filter(t => NET_TICKERS.includes(t)) : []; room.host.stocks = pick.length ? pick : NET_TICKERS.slice(); }
-const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; netStocks(r); if (MAINNET) r.host.total = 20; return r; }; // mainnet default pot fits the beta caps ($25 pot, $10 gift)
+const newRoom = code => { const r = G.createRoom(code); r._auth = { host: secret(), p: {} }; netStocks(r); if (MAINNET) r.host.total = 20; return r; }; // mainnet default pot fits the beta caps ($50 pot, $20 gift)
 const legacyAuth = room => !room._auth || room._auth.legacy;
 /** Does `key` prove ownership of player pid? */
 const playerOk = (room, pid, key) => { const s = room._auth?.p?.[pid]; return s ? same(key, s) : legacyAuth(room); };

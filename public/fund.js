@@ -28,7 +28,7 @@
   const MN = () => !!((S && S.net && S.net.mainnet) || (plan && plan.mainnet));
   const NETI = () => (S && S.net) || {};
   const ELIG = "I'm 18+, not a US person, and not in a restricted or sanctioned country";
-  const MFOOT = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';
+  const MFOOT = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $50.';
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const usd = v => '$' + (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2));
   const short = a => a ? a.slice(0, 6) + '...' + a.slice(-4) : '';

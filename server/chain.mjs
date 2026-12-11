@@ -53,10 +53,10 @@ const SLIPPAGE_BPS = 100n; // minOut = router quote - 1%
 export const MAINNET_ID = 8453;
 export const WAD = 10n ** 18n;
 export const PLAN_TTL_MS = 5 * 60e3;            // a mainnet plan (minOut) is stale after 5 minutes
-export const FALLBACK_MAX_POT = 25_000_000n;    // $25 when the escrow cap cannot be read
-export const FALLBACK_MAX_GIFT = 10_000_000n;   // $10
+export const FALLBACK_MAX_POT = 50_000_000n;    // $50 when the escrow cap cannot be read
+export const FALLBACK_MAX_GIFT = 20_000_000n;   // $20
 export const ELIGIBLE_TEXT = "I'm 18+, not a US person, and not in a restricted or sanctioned country";
-export const MAINNET_FOOTER = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.';
+export const MAINNET_FOOTER = 'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $50.';
 /** NYSE regular hours: Mon-Fri 9:30-16:00 America/New_York (holidays are not modelled). */
 export function marketOpen(now = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(now).map(x => [x.type, x.value]));
@@ -162,7 +162,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     if (!MAINNET || Date.now() - caps.at < maxAgeMs) return caps;
     const rd = fn => pub.readContract({ address: dep.escrow, abi: ABI, functionName: fn });
     const [mp, mg, pa, al] = await Promise.allSettled([rd('maxPot'), rd('maxGift'), rd('openPaused'), rd('allowlistOn')]);
-    // 0 on chain means "no cap": the server still keeps its own $25 / $10
+    // 0 on chain means "no cap": the server still keeps its own $50 / $20
     caps.maxPot = mp.status === 'fulfilled' && mp.value > 0n ? mp.value : FALLBACK_MAX_POT;
     caps.maxGift = mg.status === 'fulfilled' && mg.value > 0n ? mg.value : FALLBACK_MAX_GIFT;
     if (pa.status === 'fulfilled') caps.openPaused = pa.value;
