@@ -4,8 +4,8 @@
   "explorer": "https://basescan.org",
   "usdc": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
   "router": "0x13ec78af5E133f0D893805b3A4Ab12605c8B3BB5",
-  "escrow": "0x0caa063fD74a8414af87928EcF396D85940C6408",
-  "escrowVersion": 5,
+  "escrow": "0xf0FD90a24B0F29c09D9db2A45F0D393DF4345149",
+  "escrowVersion": 6,
   "oracle": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
   "relayer": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
   "deployBlock": 68651879,
@@ -68,6 +68,8 @@
     }
   },
   "deployedAt": "2026-12-10T16:39:39.232Z",
+  "escrowDeployBlock": 68946326,
+  "escrowDeployedAt": "2026-12-11T09:00:53.223Z",
   "aeroRouter": "0x698cb2b6dd822994581fea6ea4fc755d1363a92f",
   "maxPot": "50000000",
   "maxGift": "20000000",
@@ -76,5 +78,13 @@
     "0x022def9f2C9742c754819b071ad77B105f815887"
   ],
   "owner": "0xc9DA440A16E991CCa75C7f8C590D1EF2265eea7f",
+  "legacyEscrows": [
+    {
+      "address": "0x0caa063fD74a8414af87928EcF396D85940C6408",
+      "version": 5,
+      "deployBlock": 68651879,
+      "deployedAt": "2026-12-10T16:39:39.232Z"
+    }
+  ],
   "note": "Base mainnet. Coinbase tokenized stocks (B20, 8 decimals) bought on Aerodrome Slipstream."
 }
