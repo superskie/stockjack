@@ -775,7 +775,7 @@ let NET=null;try{NET=JSON.parse(sessionStorage.getItem('sj_net')||'null')}catch(
 const MN=()=>!!(NET&&NET.mainnet);
 const NETLINE=()=>MN()?esc(NET.footer||'Real Coinbase tokenized stocks on Base. Not available to US persons. Beta, pots capped at $25.'):'Testnet: mock stock tokens on Base Sepolia.';
 const ELIGTXT=()=>(NET&&NET.eligibleText)||"I'm 18+, not a US person, and not in a restricted or sanctioned country";
-function setNet(n){if(!n||!!n.mainnet===MN())return;NET=n.mainnet?n:null;try{sessionStorage.setItem('sj_net',JSON.stringify(NET))}catch(e){}lastHtml='';if(typeof render==='function'&&(S||PREVIEW))try{render()}catch(e){}else if(document.querySelector('.foot'))try{showJoin()}catch(e){}}
+function setNet(n){if(!n||!!n.mainnet===MN())return;NET=n.mainnet?n:null;try{sessionStorage.setItem('sj_net',JSON.stringify(NET))}catch(e){}lastHtml='';if(typeof render==='function'&&(S||PREVIEW))try{render()}catch(e){}else{const f=document.querySelector('.foot');if(f&&f.innerHTML.includes('<br>'))f.innerHTML=f.innerHTML.split('<br>')[0]+'<br>'+NETLINE()+' 12-month moves are demo data.'}} /* pre-room screens (join, create): swap only the network line, never re-render (a re-render dropped the host create screen and typed names) */
 let claimElig=false;
 const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
 const shortH=h=>h?h.slice(0,6)+'...'+h.slice(-4):'';
