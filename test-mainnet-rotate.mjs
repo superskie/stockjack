@@ -19,6 +19,7 @@ import { createPublicClient, createWalletClient, http, parseAbi, keccak256, enco
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { initChain } from './server/chain.mjs';
 import { keyPaths } from './server/keys.mjs';
+import { loadFund } from './test-fundcheck.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RPC = process.env.FORK_RPC || 'http://127.0.0.1:8572', PORT = +(process.env.PORT || 8892);
@@ -165,6 +166,10 @@ try {
 
   /* ---- 3) old pots after the rotation, new pots with the new oracle ---- */
   const a2 = await rejoin(a);
+  { const tryTo = address => fetch(BASE + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: a2.hello.code, pid: a2.hello.pid, key: a2.hello.key, address, eligible: true }) }).then(async r => ({ status: r.status, ...(await r.json()) }));
+    const good = privateKeyToAccount(generatePrivateKey()).address, typo = good.slice(0, -1) + (/[a-f]/.test(good.slice(-1)) ? good.slice(-1).toUpperCase() : /[A-F]/.test(good.slice(-1)) ? good.slice(-1).toLowerCase() : good.slice(-1) === '1' ? '2' : '1');
+    const x1 = await tryTo(typo), x2 = await tryTo(E), x3 = await tryTo(MS.usdc.toLowerCase()), x4 = await tryTo(stocks.AAPL.address);
+    check(x1.status === 400 && /typo/.test(x1.err) && [x2, x3, x4].every(x => x.status === 400 && /contract of the game/.test(x.err)) && (await unclaimed(potA)) === 1, 'claim to an address with a broken checksum, to the escrow, to USDC or to a stock token is refused before anything is signed (the gift stays claimable)'); }
   const cA = await claim(a2);
   check(cA.ok && cA.from === NR && (await unclaimed(potA)) === 0 && (await potOracle(potA)) === K0.a.address, `OLD pot ${potA}: claim after the rotation paid (ticket signed by the old oracle key, tx sent by the new relayer ${cA.from})` + (cA.ok ? '' : ' :: ' + cA.err));
   const b2 = await rejoin(b);

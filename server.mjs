@@ -163,6 +163,9 @@ function recoverChain(entry) {
   if (room.phase === 'aborted') return watchCancel(entry, room, 3 * 60e3); // a cancel ticket is out (audit F-02): only the lobby comes next
   try { if (CHAIN.recoverFunding(room, onChain(entry, room))) console.log('chain: recovering funding for ' + room.code); } catch (e) { console.log('chain: recover error', e.message); }
   for (const [pid, c] of Object.entries(room.claims || {})) if (c.status === 'pending') reconcileClaim(entry, room, pid);
+  // a leftover return that was cut off by the stop is finished now, not only when somebody opens the room again
+  // (until then the host's unopened gifts stayed in the escrow and the room could never leave memory)
+  maybeReturnLeftovers(entry);
 }
 
 /* ================= host funding (chain mode) =================
@@ -363,10 +366,10 @@ function freshRound(old) {
   return fresh;
 }
 
-function json(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(obj)); }
+function json(res, code, obj) { res.writeHead(code, { 'content-type': 'application/json', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }); res.end(JSON.stringify(obj)); }
 
 const server = http.createServer((req, res) => {
-  const u = new URL(req.url, 'http://x');
+  const u = new URL(String(req.url).replace(/^[/\\]+/, '/'), 'http://x'); // '//host/path' must stay a path, never a host
   // API
   if (u.pathname.startsWith('/api/room/')) {
     const code = u.pathname.split('/')[3]?.toUpperCase();
@@ -407,7 +410,9 @@ const server = http.createServer((req, res) => {
   }
   fs.readFile(f, (err, buf) => {
     if (err) { res.writeHead(404, { 'content-type': 'text/plain' }); return res.end('Not found'); }
-    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache' });
+    // nosniff: files are only what their type says. Framing: same origin only (demo.html frames /phone and /tv), so no
+    // other site can put the fund or claim screen in an invisible frame (clickjacking).
+    res.writeHead(200, { 'content-type': type, 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', ...(type.startsWith('text/html') ? { 'x-frame-options': 'SAMEORIGIN', 'content-security-policy': "frame-ancestors 'self'" } : {}) });
     res.end(buf);
   });
 });
@@ -497,7 +502,7 @@ wss.on('connection', (ws, req) => {
         if (MAINNET && m.stocks === 'all') m = { ...m, stocks: NET_TICKERS.slice() };
         r = m._bad ? { err: m._bad + ' is not in this beta' } : G.setHost(room, m);
       }
-      else if (m.t === 'fund') { room.host.funded = true; room.host.tx = m.tx || null; }
+      else if (m.t === 'fund') { if (!CHAIN) { room.host.funded = true; room.host.tx = typeof m.tx === 'string' ? m.tx.slice(0, 80) : null; } } // old no-chain demo only: with a chain, 'funded' is set by the server from the pot it saw
       else if (m.t === 'speed') room.botDelay = Math.max(300, +m.ms || 2600);
       else if (m.t === 'again') { const why = againBlocked(room); if (why) r = { err: why }; else entry.room = freshRound(room); }
     } else if (!ws.isTv) {
@@ -505,7 +510,10 @@ wss.on('connection', (ws, req) => {
       else if (m.t === 'unwrap' || m.t === 'steal' || m.t === 'swap' || m.t === 'keep') r = G.act(room, pid, { type: m.t, gift: m.gift }, now);
       else if (m.t === 'look' && now - (ws.lookAt || 0) < 100) return; // phones coalesce picks, anything faster is spam
       else if (m.t === 'look' && (ws.lookAt = now)) r = G.setLook(room, pid, { hat: m.hat == null ? null : +m.hat, color: m.color == null ? null : String(m.color) });
-      else if (m.t === 'emote') { room.events.push({ id: ++room.evId, type: 'emote', pid, e: String(m.e).slice(0, 8) }); }
+      else if (m.t === 'emote') { // only the four known reactions (any other string was shown on the TV as a lookup of that name), paced per socket
+        if (!['lol', 'boo', 'gasp', 'love'].includes(m.e) || now - (ws.emoAt || 0) < 150) return;
+        ws.emoAt = now; room.events.push({ id: ++room.evId, type: 'emote', pid, e: m.e });
+      }
       else if (m.t === 'leave' && pid === room.hostPid && room.phase === 'lobby') {
         // host closes the room from the lobby: tell everyone, drop it
         for (const s of entry.socks) if (s !== ws) { try { s.send(JSON.stringify({ t: 'error', err: 'The host closed this room', fatal: true })); s.close(); } catch {} }
@@ -548,6 +556,8 @@ async function apiClaim(req, res) {
   if (giftIdx < 0) return json(res, 409, { ok: false, err: 'You do not hold a gift' });
   if (!CHAIN || !CHAIN.isFunding(room)) return json(res, 409, { ok: false, err: 'This game is not on chain. Use the demo claim.', demo: true });
   if (!CHAIN.isAddress(body.address)) return json(res, 400, { ok: false, err: 'That does not look like a wallet address' });
+  { const bad = CHAIN.addrProblem(body.address); // a claim cannot be undone: refuse the two classic paste mistakes
+    if (bad) return json(res, 400, { ok: false, err: bad === 'checksum' ? 'That address has a typo in it. Copy it again from your wallet.' : 'That is a contract of the game, not a wallet. Paste your own wallet address.' }); }
   // mainnet: no claim ticket is signed without the player's eligibility attestation, which is stored with the room
   if (MAINNET || room.host.chain?.mainnet) {
     if (body.eligible !== true) return json(res, 403, { ok: false, err: ELIGIBLE_ERR, needEligible: true });

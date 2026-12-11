@@ -14,6 +14,7 @@ import WebSocket from 'ws';
 import { createPublicClient, createWalletClient, http, parseAbi, keccak256, encodeAbiParameters, toHex, decodeFunctionData, getAddress } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { initChain, trimValues, fitGifts, PLAN_TTL_MS } from './server/chain.mjs';
+import { loadFund } from './test-fundcheck.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RPC = process.env.FORK_RPC || 'http://127.0.0.1:8572', PORT = +(process.env.PORT || 8899);
@@ -215,6 +216,7 @@ try {
   };
   tx({ t: 'host', gifts: 4, mode: 'custom', amounts: [1, 5, 8, 5] }); await until(() => h.last.host.total === 19);
   const A = await fundWithStock();
+  check(loadFund(h.last)._check(A.P) === '' && loadFund(h.last)._check(A.usdcPlan) === '', 'the fund sheet\'s own check (public/fund.js) accepts the server\'s real stock plan and its USDC plan');
   check(A.usdcPlan.mode === 'usdc' && A.P.mode === 'tokens' && A.P.roomId !== A.usdcPlan.roomId && A.P.calls.length === A.P.use.length + 1 && A.P.gifts === 4 && A.P.totalUsd === 19 && A.P.ttlMs > 200000 && A.P.ttlMs <= PLAN_TTL_MS,
     `server tokens plan: ${A.P.calls.length - 1} approves + openPotTokens, ${A.P.use.map(u => `${u.gifts} x ${u.ticker} $${u.usd}`).join(', ')}, ttl ${Math.round(A.P.ttlMs / 1000)} s`);
   const potA = chainSt().potId, giftsA = await pub.readContract({ address: escrow, abi: ESC, functionName: 'getGifts', args: [BigInt(potA)] });

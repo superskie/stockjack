@@ -916,5 +916,14 @@ export async function initChain({ dir, log = console.log } = {}) {
     escrowOf, versionOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, oracles: () => oracles.map(o => o.address), oracleOk: () => oracleOk, checkOracle, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,
     isAddress: a => typeof a === 'string' && isAddress(a, { strict: false }) && !/^0x0{40}$/i.test(a),
+    /** Why a (well-formed) address must not receive a gift: 'checksum' = mixed case whose EIP-55 checksum is wrong (a
+     *  typed or damaged address: the stock would go to nobody), 'contract' = one of the game's own contracts or tokens
+     *  (pasted from a block explorer by mistake: the stock would be stuck there). null = fine. */
+    addrProblem: a => {
+      const h = String(a).slice(2);
+      if (h !== h.toLowerCase() && h !== h.toUpperCase() && !isAddress(a, { strict: true })) return 'checksum';
+      const own = [dep.escrow, dep.router, dep.usdc, ...(dep.legacyEscrows || []).map(x => x.address), ...Object.values(dep.stocks || {}).flatMap(s => [s.address, s.pool])];
+      return own.some(x => typeof x === 'string' && x.toLowerCase() === String(a).toLowerCase()) ? 'contract' : null;
+    },
   };
 }

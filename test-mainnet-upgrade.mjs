@@ -15,6 +15,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import WebSocket from 'ws';
 import { createPublicClient, createWalletClient, http, parseAbi, parseEventLogs, keccak256, encodeAbiParameters, toHex, getAddress } from 'viem';
+import { loadFund } from './test-fundcheck.mjs';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -125,6 +126,7 @@ try {
   const before = await Promise.all(['AAPL', 'TSLA', 'AMZN'].map(t => bal(stocks[t].address, host.a.address)));
   b2.tx({ t: 'abort' }); await until(() => b2.tickets.length === 1, 15000, 'ticket B');
   const tk = b2.tickets[0];
+  check(loadFund(b2.last)._checkTicket(tk) === true, 'the fund sheet\'s own check (public/fund.js) accepts the real v5 cancel ticket');
   check(getAddress(tk.escrow) === OLD && tk.data.startsWith(SEL.v5) && tk.deadline == null && b2.last.aborted === true, 'cancel ticket for the old pot is in the v5 format (cancel(potId, sig), no deadline), room aborted');
   await mined(await host.w.sendTransaction({ to: tk.escrow, data: tk.data }));
   await until(() => b2.last.phase === 'lobby' && !b2.last.aborted, 30000, 'lobby B');
@@ -136,6 +138,7 @@ try {
   check(getAddress(PB2.escrow) === NEW && getAddress(b2.last.host.chain.escrow) === NEW && (await gifts(NEW, potB2)).length === 3, `new game in the same room: pot ${potB2} opened on the v6 escrow`);
   b2.tx({ t: 'abort' }); await until(() => b2.tickets.length === 2, 15000, 'ticket B2');
   const tk2 = b2.tickets[1], nowS = Number((await pub.getBlock()).timestamp);
+  check(loadFund(b2.last)._checkTicket(tk2) === true && loadFund(b2.last)._checkTicket(tk) === false, 'the fund sheet\'s own check accepts the real v6 cancel ticket and refuses the old room\'s ticket (other escrow)');
   check(getAddress(tk2.escrow) === NEW && tk2.data.startsWith(SEL.v6) && tk2.deadline > nowS + 500 && tk2.deadline <= nowS + 660, `v6 cancel ticket: cancel(potId, deadline, sig), deadline in ${tk2.deadline - nowS} s`);
   // the v5-format call does not exist on v6, and an expired v6 ticket is dead
   const snap = await rpc('evm_snapshot', []);

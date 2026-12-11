@@ -347,7 +347,7 @@ function play(e, s) {
     const g = s.gifts.find(x => x.owner === e.pid);
     showToast('unwrap', `${esc(nameOf(e.pid).toUpperCase())} KEEPS <em>${esc(g ? g.ticker : 'IT')}</em>`, e.auto ? 'Time ran out. Everyone keeps what they hold.' : 'No final swap. Everyone exhales.', 2.6);
   } else if (e.type === 'emote') {
-    if (P) { P.emo = {txt: EMO[e.e] || 'Woo!', cls: e.e, until: T + 2.2}; }
+    if (P) { P.emo = {txt: Object.hasOwn(EMO, e.e) ? EMO[e.e] : 'Woo!', cls: Object.hasOwn(EMO, e.e) ? e.e : '', until: T + 2.2}; }
   } else if (e.type === 'start') {
     sfx('reveal');
     const first = s.order && s.order[0];
@@ -474,7 +474,7 @@ function hud(s) {
   }
   if (s.phase === 'end') {
     const ch = s.host && s.host.chain, fp = $('fpot');
-    if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const by = ch.fundedBy === 'host' && ch.hostAddr ? ch.hostAddr.slice(0, 6) + '...' + ch.hostAddr.slice(-4) : ch.fundedBy === 'sponsor' ? 'Stockjack (testnet sponsor)' : ''; const t = on ? (s.host.funded ? 'Pot funded ' : 'Pot funding ') + (by ? 'by ' + by + ' ' : '') + 'on ' + ch.name + ', tx ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && ch.fundUrl ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
+    if (fp) { const on = ch && typeof ch === 'object' && ch.escrow && s.host.fundTx && ch.status !== 'error'; const by = ch.fundedBy === 'host' && ch.hostAddr ? ch.hostAddr.slice(0, 6) + '...' + ch.hostAddr.slice(-4) : ch.fundedBy === 'sponsor' ? 'Stockjack (testnet sponsor)' : ''; const t = on ? (s.host.funded ? 'Pot funded ' : 'Pot funding ') + (by ? 'by ' + by + ' ' : '') + 'on ' + ch.name + ', tx ' + s.host.fundTx.slice(0, 6) + '...' + s.host.fundTx.slice(-4) : ''; if (fp.dataset.t !== t) { fp.dataset.t = t; fp.innerHTML = on && /^https:\/\/[^\s"'<>]+$/i.test(ch.fundUrl || '') ? `<a href="${esc(ch.fundUrl)}" target="_blank" rel="noopener" style="color:inherit">${esc(t)}</a>` : esc(t); fp.style.display = on ? '' : 'none'; } }
     const fl = $('fleft'), nl = s.leftover || 0, rt = s.host && s.host.returned;
     if (fl) { const t = nl ? `${nl === 1 ? '1 unopened gift goes' : nl + ' unopened gifts go'} back to the host${rt && rt.status === 'done' ? '. Returned on chain' : ''}` : ''; if (fl.dataset.t !== t) { fl.dataset.t = t; fl.textContent = t; fl.style.display = t ? '' : 'none'; } }
     const key = JSON.stringify(s.gifts.map(g => [g.owner, g.ticker]));
@@ -483,7 +483,7 @@ function hud(s) {
       const rows = (s.order && s.order.length ? s.order : s.players.map(p => p.id)).map(pid => {
         const p = s.players.find(x => x.id === pid); if (!p) return '';
         const g = s.gifts.find(x => x.owner === pid);
-        return `<div class="it"><div class="mc" style="--c:${g ? g.col : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span>${g ? `<span class="vl${g.golden ? ' gold' : ''}">${g.golden ? '★ ' : ''}${usd(gv(s, g))}</span>` : ''}<span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
+        return `<div class="it"><div class="mc" style="--c:${g ? esc(g.col) : '#999'}"><b>${g ? esc(g.ticker) : '?'}</b></div><span class="nm">${esc(p.name)}</span>${g ? `<span class="vl${g.golden ? ' gold' : ''}">${g.golden ? '★ ' : ''}${usd(gv(s, g))}</span>` : ''}<span class="tk">${g ? esc(g.ticker) : ''}</span><span class="mv">${g ? mv(g.ret) : ''}</span></div>`;
       }).join('');
       $('fawd').innerHTML = awardsHtml(s); $('fawd').style.display = s.awards ? '' : 'none';
       $('flst').innerHTML = rows; $('flst').style.gridTemplateColumns = N <= 4 ? '1fr' : N <= 8 ? '1fr 1fr' : '1fr 1fr 1fr'; $('fin').classList.toggle('wide', N > 8);
@@ -496,7 +496,7 @@ const TROPHY = '<svg width="34" height="34" viewBox="0 0 24 24"><path d="M7 4h10
 const FLAME = '<svg width="32" height="32" viewBox="0 0 24 24"><path d="M12 2.5c1 3.6 5.5 5.6 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2.4 1.3-3.9 2.5-5 .1 1.8.8 3 2 3.6C11 8.6 11 5.4 12 2.5Z" fill="#ffd27a" stroke="#3a1a45" stroke-width="1.6" stroke-linejoin="round"/></svg>';
 function awardsHtml(s) {
   const a = s.awards; if (!a) return '';
-  const G = id => s.gifts.find(g => g.id === id), mc = g => g ? `<div class="mc" style="--c:${g.col}"><b>${esc(g.ticker)}</b></div>` : '';
+  const G = id => s.gifts.find(g => g.id === id), mc = g => g ? `<div class="mc" style="--c:${esc(g.col)}"><b>${esc(g.ticker)}</b></div>` : '';
   const out = [];
   if (a.golden) out.push(`<div class="aw g stk">${STAR_SVG.replace(/46/g, '34')}<div class="at"><small>GOLDEN GIFT WENT TO</small><b>${esc(nameOf(a.golden.pid))}</b><i>${esc(a.golden.ticker)} ${usd(a.golden.value)}</i></div>${mc(G(a.golden.gift))}</div>`);
   if (a.best) out.push(`<div class="aw stk">${TROPHY}<div class="at"><small>BEST GIFT</small><b>${esc(nameOf(a.best.pid))}</b><i>${esc(a.best.ticker)} ${usd(a.best.value)}</i></div>${mc(G(a.best.gift))}</div>`);

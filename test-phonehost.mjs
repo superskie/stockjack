@@ -10,6 +10,12 @@ g.ws.send(JSON.stringify({t:'start'})); await wait(200);
 console.log('non-host start rejected:', h.last.phase==='lobby', 'host got a secret:', !!h.hello.key);
 const tv=await open(`role=tv&code=${h.hello.code}`); await until(()=>tv.hello); tv.ws.send(JSON.stringify({t:'addBot'})); await wait(200);
 console.log('TV on a phone-hosted room is a viewer:', tv.hello.host===false && h.last.players.length===2);
+// reactions: only the four known ones reach the room (anything else used to be looked up by name on the TV), and a burst is paced
+{const seen=new Set(),f=d=>{const m=JSON.parse(d);if(m.t==='state')for(const e of m.s.events)if(e.type==='emote')seen.add(e.id+':'+e.e)};h.ws.on('message',f);
+ for(const e of ['toString','__proto__','<img src=x>',{a:1},'lol'])g.ws.send(JSON.stringify({t:'emote',e})); await wait(250);
+ for(let i=0;i<20;i++)g.ws.send(JSON.stringify({t:'emote',e:'boo'})); await wait(250); h.ws.off('message',f);
+ const got=[...seen].map(x=>x.split(':')[1]); console.log('emotes: unknown ones dropped, burst paced:', got.join()==='lol,boo');
+ if(got.join()!=='lol,boo'){console.log('FAIL emotes',got);process.exit(1)}}
 h.ws.send(JSON.stringify({t:'speed',ms:300})); h.ws.send(JSON.stringify({t:'fillBots',n:5})); await until(()=>h.last.players.length===5);
 h.ws.send(JSON.stringify({t:'host',gifts:7,mode:'custom',amounts:[1,2,3,4,5,6,7]})); await until(()=>h.last.host.giftCount===7);
 h.ws.send(JSON.stringify({t:'start'})); await until(()=>h.last.phase==='play'||h.last.host.chain?.status==='awaiting');

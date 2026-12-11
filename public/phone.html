@@ -452,6 +452,7 @@ const HATC=['#59c8ff','#ff5d8f','#59c8ff','#ffd23f','#12b47e','#59c8ff','#ff5d8f
 const LOOKN=['Santa','Elf','Cozy','Granny','Party','Reindeer','Royal','Burglar'];
 const BEANC=['#7fd3ff','#f59ac0','#ffd166','#a3e07a','#c9a7ff','#ffb37a','#9ef0de','#ff9aa2','#b8c4ff','#ffe08a','#f7a8ff','#8fe3a8'];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const httpsUrl=u=>typeof u==='string'&&/^https:\/\/[^\s"'<>]+$/i.test(u)?u:''; /* links from the server only ever go to https pages */
 /* jelly bean, same art as the TV. p = player {name,color,hat} */
 function bean(p,sz){const hi=((p&&p.hat)|0)%8;const b={c:(p&&p.color)||'#7fd3ff',f:FACES[hi],h:HATS[hi],hc:HATC[hi]};
  const st=`stroke="${INK}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
@@ -745,7 +746,7 @@ function scrWait(s,me){
 
 const claimKey=()=>{const k=(S&&S.order||[]).join()+'|'+(S&&S.gifts||[]).map(g=>g.ticker||'').join();let h=0;for(const c of k)h=(h*31+c.charCodeAt(0))|0;return `sj_claimed_${CODE}_${pid}_${(h>>>0).toString(36)}`};
 function funny(g){if(g.locked)return 'Three steals deep. Nobody can touch it now.';if(g.steals===0)return 'Nobody dared to steal it from you.';if(g.ret<0)return 'It went down this year. Only one way to go from here, right?';if(g.ret>=30)return 'Big mover. Everyone at this table is jealous.';return 'Smart pick. Or pure luck. We will never know.'}
-function leftoverPill(s){const n=s.leftover||0;if(!n)return '';const r=s.host&&s.host.returned;const l=r&&r.status==='done'&&r.gifts&&r.gifts[0]&&r.gifts[0].url;
+function leftoverPill(s){const n=s.leftover||0;if(!n)return '';const r=s.host&&s.host.returned;const l=httpsUrl(r&&r.status==='done'&&r.gifts&&r.gifts[0]&&r.gifts[0].url);
  return `<div class="pill leftp">${GIFT_SVG(22)}<span>${n===1?'1 unopened gift goes':`${n} unopened gifts go`} back to the host${r&&r.status==='done'?(l?`. <a href="${esc(l)}" target="_blank" rel="noopener">Returned</a>`:'. Returned'):''}</span></div>`}
 function scrEnd(s,me,g){
  const cf=Array.from({length:26},(_,i)=>`<i style="left:${(i*37)%100}%;background:${['#f6cf6a','#c8323e','#2c8a4a','#59c8ff','#fbf1d8','#ff7ab8'][i%6]};animation-duration:${3+(i%5)*.7}s;animation-delay:${-(i%7)*.6}s"></i>`).join('');
@@ -780,12 +781,12 @@ let claimElig=false;
 const chainOn=s=>!!(s&&s.host&&s.host.chain&&typeof s.host.chain==='object'&&s.host.chain.escrow&&s.host.chain.status!=='error');
 const shortH=h=>h?h.slice(0,6)+'...'+h.slice(-4):'';
 const fmtAmt=a=>{const n=+a;return n>=1?n.toFixed(3).replace(/\.?0+$/,''):n.toPrecision(3)};
-function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)return '';const t=(s.host.funded?'Funded':'Funding')+' by '+fundedBy(c);return c.fundUrl?`<a href="${esc(c.fundUrl)}" target="_blank" rel="noopener">${t}</a>`:t}
+function potLink(s){const c=s.host&&s.host.chain;if(!chainOn(s)||!s.host.fundTx)return '';const t=(s.host.funded?'Funded':'Funding')+' by '+fundedBy(c);return httpsUrl(c.fundUrl)?`<a href="${esc(c.fundUrl)}" target="_blank" rel="noopener">${t}</a>`:t}
 /* who paid for the pot: the host's own wallet, or Stockjack's testnet sponsor */
 function fundedBy(c){return c.fundedBy==='host'&&c.hostAddr?esc(shortH(c.hostAddr)):c.fundedBy==='sponsor'?'Stockjack (testnet sponsor)':esc(c.name)}
 function chainAction(s,me,g,cl){const net=esc(s.host.chain.name);
  if(cl&&cl.status==='done')return `<div class="claimed stk">${CHECK} Claimed on ${net}</div>
-  <div class="rcpt stk"><b>${MN()?`${esc(fmtAmt(cl.amount))} shares of ${esc(cl.symbol||g.ticker+'c')}`:`${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}`}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${cl.url?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
+  <div class="rcpt stk"><b>${MN()?`${esc(fmtAmt(cl.amount))} shares of ${esc(cl.symbol||g.ticker+'c')}`:`${esc(fmtAmt(cl.amount))} ${esc(cl.symbol||'t'+g.ticker)}`}</b>sent to <code>${esc(shortH(cl.to))}</code><br>${httpsUrl(cl.url)?`<a href="${esc(cl.url)}" target="_blank" rel="noopener">View tx <code>${esc(shortH(cl.tx))}</code></a>`:`Tx <code>${esc(shortH(cl.tx))}</code>`}</div>`;
  const busy=claiming||(cl&&cl.status==='pending');
  if(busy)return `<button class="btn gold" disabled>${KEY}<span><b>CLAIMING...</b><small>Sending your stock on ${net}</small></span></button>`;
  const mn=MN()||!!s.host.chain.mainnet,off=mn&&!claimElig?' disabled':'';

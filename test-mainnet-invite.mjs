@@ -13,6 +13,7 @@ import WebSocket from 'ws';
 import { createPublicClient, createWalletClient, http as vhttp, parseAbi, keccak256, encodeAbiParameters, toHex } from 'viem';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { SIM_ADDR } from './server/chain.mjs';
+import { loadFund } from './test-fundcheck.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RPC = process.env.FORK_RPC || 'http://127.0.0.1:8572', PORT = +(process.env.PORT || 8894), PPORT = PORT + 100;
@@ -104,6 +105,7 @@ try {
   h.tx({ t: 'fundAddr', address: host.a.address, eligible: true });
   await until(() => h.last.host.chain?.status === 'ready' && h.plan.calls.length === 2, 20000, 'ready');
   const hp = saved(h.hello.code);
+  check(loadFund(h.last)._check(h.plan) === '', 'the fund sheet\'s own check (public/fund.js) accepts the server\'s real USDC plan: exact approve to the escrow + openPot');
   check(sims(seen.slice(n0)) >= 1 && !hp._plan.draft && hp._plan.minOut.length === 3 && hp._plan.sim.length === 3 && hp._issued?.[0]?.roomId === hp._plan.roomId && h.plan.roomId === hp._plan.roomId,
     'invited wallet: the draft is priced by simulation right after the invite check, recorded for F-06, and the wallet calls are released');
   const P = h.plan;

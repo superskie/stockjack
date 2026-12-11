@@ -8,6 +8,7 @@
 // AeroStockRouter + StockjackEscrow v4 on the fork itself with a throwaway key (anvil_setBalance) and writes
 // a deployment file to the temp dir. The relayer/oracle key is a throwaway too (never ~/.stockjack).
 import fs from 'node:fs';
+import http_ from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
@@ -114,6 +115,10 @@ try {
   if (ext) { const r = await fetch(`http://${ext}:${PORT}/api/health`, { signal: AbortSignal.timeout(4000) }).then(x => x.status, e => 'refused'); check(r === 'refused', `server is not reachable on the public interface ${ext}:${PORT} (listens on 127.0.0.1 only)`); }
   else check(true, 'no external interface on this box, skipped the listen check');
   check((await fetch(BASE + '/api/health').then(r => r.json())).ok === true, 'reachable on localhost (what cloudflared and the health check use)');
+  { const pg = await fetch(BASE + '/phone'), js = await fetch(BASE + '/fund.js'), api = await fetch(BASE + '/api/health');
+    check(pg.headers.get('x-frame-options') === 'SAMEORIGIN' && /frame-ancestors 'self'/.test(pg.headers.get('content-security-policy') || '') && pg.headers.get('x-content-type-options') === 'nosniff' && js.headers.get('x-content-type-options') === 'nosniff' && api.headers.get('cache-control') === 'no-store', 'pages cannot be framed by another site, files are nosniff, API answers are no-store');
+    const raw = p => new Promise((res, rej) => { const rq = http_.request({ host: '127.0.0.1', port: PORT, path: p }, r => { r.resume(); res(r.statusCode); }); rq.on('error', rej); rq.end(); });
+    check((await raw('//evil.example.com/api/health')) === 404 && (await raw('/\\evil.example.com/api/health')) === 404 && (await raw('/api/health')) === 200, 'a request path like //host/api/health is a path (404), not another host\'s /api/health'); }
   const claimTry = headers => fetch(BASE + '/api/claim', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify({ code: 'ZZZZ' }) }).then(r => r.status);
   const rnd = () => [1, 2, 3, 4].map(() => 1 + Math.floor(Math.random() * 250)).join('.');
   let st = []; for (let i = 0; i < 14; i++) st.push(await claimTry({ 'x-forwarded-for': rnd(), 'cf-connecting-ip': rnd(), 'x-sj-ip': rnd() }));

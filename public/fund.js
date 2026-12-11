@@ -33,6 +33,59 @@
   const usd = v => '$' + (Number.isInteger(+v) ? String(+v) : (+v).toFixed(2));
   const short = a => a ? a.slice(0, 6) + '...' + a.slice(-4) : '';
   const injected = () => typeof window.ethereum === 'object' && window.ethereum && typeof window.ethereum.request === 'function';
+  const httpsUrl = u => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : ''); // links only ever go to https pages
+
+  /* ---- What the wallet is asked to sign is checked here, not only trusted. The sheet says "approves exactly $X,
+   * nothing more": these checks make that true even if the answer of the server was changed on the way (proxy,
+   * tunnel) or the server itself misbehaves. A plan that fails is never handed to the wallet. ---- */
+  const SEL = { approve: '0x095ea7b3', openPot: '0xb41e8fed', openPotTokens: '0x3f6adb21', cancelV6: '0x5500dab4', cancelV5: '0x1c9e742e' };
+  const BASE_USDC = '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'; // USDC on Base mainnet (Circle)
+  const isAddr = a => typeof a === 'string' && /^0x[0-9a-fA-F]{40}$/.test(a) && !/^0x0{40}$/.test(a);
+  const isHex = d => typeof d === 'string' && /^0x([0-9a-fA-F]{2})*$/.test(d);
+  const lc = a => String(a).toLowerCase();
+  const sel = d => d.slice(0, 10).toLowerCase();
+  const word = (d, i) => d.slice(10 + 64 * i, 74 + 64 * i).toLowerCase();
+  /** '' when p.calls are exactly: one exact approve per token to the escrow, then ONE pot call to that escrow.
+   *  Otherwise a short reason. USDC mode: one approve, on USDC, for exactly the total the sheet shows. */
+  function checkPlan(p) {
+    try {
+      const cs = p && p.calls, tok = (p.mode || 'usdc') === 'tokens';
+      if (!Array.isArray(cs) || cs.length < 2 || cs.length > 13) return 'calls';
+      if (!cs.every(c => c && isAddr(c.to) && isHex(c.data) && c.data.length >= 10 && (c.value == null || /^0x0*$/.test(c.value)))) return 'call';
+      if (Number(p.chainId) !== parseInt(p.chainHex, 16) || (S && S.net && S.net.mainnet && Number(p.chainId) !== 8453)) return 'network';
+      const last = cs[cs.length - 1], ap = cs.slice(0, -1), esc20 = '0'.repeat(24) + lc(p.escrow).slice(2);
+      if (!isAddr(p.escrow) || lc(last.to) !== lc(p.escrow)) return 'escrow';
+      if (sel(last.data) !== (tok ? SEL.openPotTokens : SEL.openPot)) return 'pot call';
+      for (const a of ap) {
+        if (a.data.length !== 138 || sel(a.data) !== SEL.approve) return 'approve';
+        if (word(a.data, 0) !== esc20) return 'spender';
+        if (lc(a.to) === lc(p.escrow)) return 'token';
+      }
+      if (new Set(ap.map(a => lc(a.to))).size !== ap.length) return 'token twice';
+      if (!tok) {
+        if (ap.length !== 1 || !isAddr(p.usdc) || lc(ap[0].to) !== lc(p.usdc)) return 'usdc';
+        if (Number(p.chainId) === 8453 && lc(p.usdc) !== BASE_USDC) return 'usdc address';
+        const amt = BigInt('0x' + word(ap[0].data, 1));
+        if (amt <= 0n || amt !== BigInt(p.total) || Math.abs(Number(amt) / 1e6 - Number(p.totalUsd)) > 0.005) return 'amount';
+      } else {
+        if (!Array.isArray(p.use) || p.use.length !== ap.length) return 'stock list';
+        for (let i = 0; i < ap.length; i++) { const amt = BigInt('0x' + word(ap[i].data, 1)); if (amt <= 0n || amt !== BigInt(p.use[i].raw)) return 'stock amount'; }
+      }
+      return '';
+    } catch (e) { return 'unreadable'; }
+  }
+  /** A cancel ticket may only be cancel(potId, ...) on the escrow this room's pot sits in. */
+  function checkTicket(m) {
+    try {
+      if (!m || !isAddr(m.escrow) || !isHex(m.data) || m.data.length < 10 + 64 * 3) return false;
+      if (sel(m.data) !== SEL.cancelV6 && sel(m.data) !== SEL.cancelV5) return false;
+      const c = chainOf(S);
+      if (c && c.escrow && lc(c.escrow) !== lc(m.escrow)) return false;
+      if (BigInt('0x' + word(m.data, 0)) !== BigInt(m.potId)) return false;
+      if (c && c.potId != null && BigInt(c.potId) !== BigInt(m.potId)) return false;
+      return true;
+    } catch (e) { return false; }
+  }
 
   const CSS = `
 .sjf-back{position:fixed;inset:0;z-index:27;display:none;align-items:flex-end;justify-content:center;padding:14px 12px calc(14px + env(safe-area-inset-bottom));background:rgba(26,8,34,.62);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
@@ -110,7 +163,7 @@
   function htmlMain() {
     const c = chainOf(S), st = step(S), ni = NETI(), net = esc((c && c.name) || 'Base');
     const tok = modeOf() === 'tokens', pOk = !!(plan && !plan.pending && (plan.mode || 'usdc') === modeOf()); // plan built for this mode
-    const total = pOk ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0);
+    const total = pOk ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = (+(plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0))) | 0;
     const err = localErr || (c && c.err) || '';
     const ok = elig || !!ni.hostEligible;
     const KICK = tok ? 'REAL STOCK POT' : 'REAL MONEY POT';
@@ -140,7 +193,7 @@
     if (st === 'ready' && tok) {
       const mine = addr && c.hostAddr && addr.toLowerCase() === c.hostAddr.toLowerCase() && prov, b = busy === 'send';
       if (!pOk || !used) return head + prog('top') + `<div class="sjf-sm">Wrapping your stock ${DOTS}</div>` + errH + back + foot;
-      const sum = `<div class="sjf-sm">${n} gifts: <b>${andList(used.map(u => `${u.gifts} of ${esc(u.ticker)} (${usd(u.usd)})`))}</b>.${plan.trimmed ? ` Trimmed to ${usd(total)} to stay under the ${usd(ni.caps ? ni.caps.maxPot : 25)} cap.` : ''}</div>`;
+      const sum = `<div class="sjf-sm">${n} gifts: <b>${andList(used.map(u => `${(+u.gifts) | 0} of ${esc(u.ticker)} (${usd(u.usd)})`))}</b>.${plan.trimmed ? ` Trimmed to ${usd(total)} to stay under the ${usd(ni.caps ? ni.caps.maxPot : 25)} cap.` : ''}</div>`;
       if (mine && (confirmOn || b)) return head + `<div class="sjf-real" role="alert"><b>This uses real stock</b>${andList(used.map(u => `${esc(fmtSh(u.shares))} ${esc(u.symbol)}`))} (about ${usd(total)}) leave your wallet as ${n} gifts. Claimed gifts belong to the players. Your wallet approves exactly these amounts, nothing more.</div>
         <button class="btn-felt gold" data-f="send"${b ? ' disabled' : ''}>${GIFT}<span><b>${b ? 'CHECK YOUR WALLET' : 'YES, SEND MY STOCK'}</b><small>Approve and send in one go</small></span></button>
         ${errH}<button class="sjf-lk" data-f="unconfirm">Not yet</button>${foot}`;
@@ -162,14 +215,14 @@
         ${errH}${back}${foot}`;
     }
     if (st === 'confirming') {
-      const u = (c && c.fundUrl) || txLink;
+      const u = httpsUrl((c && c.fundUrl) || txLink);
       return head + prog('land') + `<div class="sjf-sm">Waiting for ${net} to confirm ${DOTS}${u ? `<br><a href="${esc(u)}" target="_blank" rel="noopener">See the transaction</a>` : ''}</div>` + errH + `<button class="sjf-lk" data-f="cancel">Stuck? Back to the lobby</button>` + foot;
     }
     return '';
   }
   function html() {
     if (MN()) return htmlMain();
-    const c = chainOf(S), st = step(S), total = plan ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0), net = esc((c && c.name) || 'Base Sepolia');
+    const c = chainOf(S), st = step(S), total = plan ? plan.totalUsd : (S && S.host ? S.host.total : 0), n = (+(plan ? plan.gifts : (S && S.host ? S.host.giftCount : 0))) | 0, net = esc((c && c.name) || 'Base Sepolia');
     const err = localErr || (c && c.err) || '';
     const head = `<span class="sjf-k">TESTNET POT</span><h2>Fund the pot</h2><div class="sjf-amt">${usd(total)}</div><div class="sjf-sm">${n} wrapped gifts of test stock on ${net}</div>`;
     const errH = err ? `<div class="sjf-err" role="alert">${esc(err)}</div>` : '';
@@ -200,7 +253,7 @@
         <button class="sjf-lk" data-f="cancel">Back to the lobby</button>`;
     }
     if (st === 'confirming') {
-      const u = (c && c.fundUrl) || txLink;
+      const u = httpsUrl((c && c.fundUrl) || txLink);
       return head + prog('land') + `<div class="sjf-sm">Waiting for ${net} to confirm ${DOTS}${u ? `<br><a href="${esc(u)}" target="_blank" rel="noopener">See the transaction</a>` : ''}</div>` + errH + `<button class="sjf-lk" data-f="cancel">Stuck? Back to the lobby</button>`;
     }
     return '';
@@ -226,7 +279,7 @@
     try { await p.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: plan.chainHex }] }); }
     catch (e) {
       if (e && (e.code === 4902 || /unrecognized|not added|unknown chain/i.test(e.message || '')))
-        await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: plan.chainHex, chainName: plan.chainName, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: [plan.rpc], blockExplorerUrls: plan.explorer ? [plan.explorer] : [] }] });
+        await p.request({ method: 'wallet_addEthereumChain', params: [{ chainId: plan.chainHex, chainName: plan.chainName, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: [plan.chainHex === '0x2105' ? 'https://mainnet.base.org' : plan.rpc], blockExplorerUrls: httpsUrl(plan.explorer) ? [plan.explorer] : [] }] });
       else throw e;
     }
   }
@@ -264,6 +317,8 @@
       O.send({ t: 'fundReplan' });
       if (!(await fresh)) { planWait = null; busy = ''; localErr = localErr || 'Could not refresh the prices. Try again.'; lastHtml = ''; render(); return; }
     }
+    { const bad = checkPlan(plan); // after a re-quote too: this is the plan the wallet gets
+      if (bad) { busy = ''; localErr = 'The pot request does not look right (' + bad + '). Nothing was sent. Reload the page and try again.'; lastHtml = ''; render(); return; } }
     const calls = plan.calls.map(c => ({ to: c.to, data: c.data, value: '0x0' }));
     try {
       if (walletKind === 'inj') await switchChain(prov);
@@ -285,7 +340,7 @@
           const r1 = await receipt(h1);
           if (!r1 || (r1.status && r1.status !== '0x1' && r1.status !== 1 && r1.status !== 'success')) throw new Error('The approve step failed. Try again.');
         }
-        const h2 = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: last.to, data: last.data, value: '0x0', gas: last.gas }] });
+        const h2 = await prov.request({ method: 'eth_sendTransaction', params: [Object.assign({ from: addr, to: last.to, data: last.data, value: '0x0' }, /^0x[0-9a-fA-F]{1,6}$/.test(last.gas || '') ? { gas: last.gas } : {})] });
         txLink = plan.explorer ? plan.explorer + '/tx/' + h2 : '';
         O.send({ t: 'fundSent', tx: h2 });
       }
@@ -327,8 +382,13 @@
     setTimeout(() => { cancelBusy = false; }, 4000);
   }
   async function onCancelTicket(m) {
+    if (!checkTicket(m)) { O.toast('The refund request does not look right. Nothing was sent. Reload the page and try again.'); cancelBusy = false; return; }
     try {
       if (!prov) { prov = walletKind === 'inj' && injected() ? window.ethereum : await loadBA(m.chainId); const a = await prov.request({ method: 'eth_requestAccounts' }); addr = a && a[0]; }
+      if (walletKind === 'inj' && m.chainId) { // a browser wallet may sit on another network: the refund must go to the pot's chain
+        const hex = '0x' + Number(m.chainId).toString(16); let cur = null; try { cur = String(await prov.request({ method: 'eth_chainId' })).toLowerCase(); } catch (e) { }
+        if (cur !== hex) await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] });
+      }
       const h = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: m.escrow, data: m.data, value: '0x0' }] });
       O.send({ t: 'abortSent', tx: h }); O.toast('Refund sent. Back to the lobby soon.');
     } catch (e) { O.toast(e && e.code === 4001 ? 'Refund not sent yet. This game is cancelled, send the refund to get your pot back.' : 'The refund did not go through. Try again.'); }
@@ -349,6 +409,7 @@
     },
     abort, get open() { return !!(root && root.classList.contains('on')); },
     _debug: () => ({ plan, addr, walletKind, busy, localErr, hold, mode: modeOf() }),
+    _check: checkPlan, _checkTicket: checkTicket,
     /* tests: pretend a wallet (EIP-1193 provider) is connected */
     _useProvider(p, a, kind = 'inj') { prov = p; addr = a; walletKind = kind; },
   };
