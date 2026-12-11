@@ -103,14 +103,14 @@ function broadcast(entry) {
 const newEntry = room => { const e = { room, socks: new Set(), tvs: 0 }; rooms.set(room.code, e); return e; };
 // chain callbacks for a room: ignore updates for a room object that was replaced ('again')
 const onChain = (entry, room) => urgent => { if (entry.room !== room) return; broadcast(entry); if (urgent) store.flush(room); };
-const chainBusy = room => ['funding', 'preparing', 'ready', 'confirming'].includes(room.host?.chain?.status) || room.host?.returned?.status === 'pending' || Object.values(room.claims || {}).some(c => c.status === 'pending');
-// Game over on a funded pot: unopened gifts go back to the host on chain (once per room object; reruns after a restart).
+const chainBusy = room => ['funding', 'preparing', 'ready', 'confirming'].includes(room.host?.chain?.status) || (CHAIN && CHAIN.orphanWatch(room)) || room.host?.returned?.status === 'pending' || Object.values(room.claims || {}).some(c => c.status === 'pending');
+// Game over on a funded pot: unopened and bot-held gifts go back to the host on chain (once per room object; reruns after a restart).
 const returning = new WeakSet();
 function maybeReturnLeftovers(entry) {
   const room = entry.room;
   if (!CHAIN || returning.has(room) || room.phase !== 'end' || room.host?.chain?.potId == null) return;
   const st = room.host.returned?.status;
-  if (st === 'done' || !room.gifts.some(g => !g.open)) return;
+  if (st === 'done' || !room.gifts.some(g => !g.open || (g.owner && room.players.find(p => p.id === g.owner)?.bot))) return; // unopened + bot-held
   returning.add(room);
   const up = onChain(entry, room);
   CHAIN.returnLeftovers(room, up).catch(e => {
@@ -557,6 +557,10 @@ setInterval(() => {
     if (e.socks.size) e.idleSince = 0;
   }
 }, 250);
+// audit F-06: pots opened for an old plan of a room (cancelled after the wallet sent it, refreshed plan, late tx) go back to the host
+if (CHAIN) setInterval(() => {
+  for (const [, e] of rooms) if (CHAIN.orphanWatch(e.room)) CHAIN.refundOrphans(e.room, onChain(e, e.room)).catch(err => console.log('chain: orphan scan ' + e.room.code + ': ' + (err.shortMessage || err.message)));
+}, +(process.env.ORPHAN_SCAN_MS || 45000)).unref();
 // heartbeat keeps proxies from dropping idle sockets
 setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, 20000);
 

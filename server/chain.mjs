@@ -288,6 +288,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     const base = gifts.map(g => ({ ticker: g.ticker, value: g.value })); // the game's own draw, kept so a tokens plan can be rebuilt or undone
     room._plan = { mode: 'usdc', roomId, escrow: dep.escrow, perm, gifts: gifts.map(g => ({ ticker: g.ticker, value: g.value })), base, stocks, amounts: amounts.map(String), minOut: minOut.map(String), total: String(total), at: Date.now() };
     if (MAINNET) Object.assign(room._plan, { mainnet: true, bps: Number(bps), marketOpen: open, quotes: quotes.map(String), expiresAt: room._plan.at + PLAN_TTL_MS });
+    await issued(room, roomId);
     return room._plan;
   }
   /** Mainnet: is the plan's minOut still fresh (5 minutes)? Testnet plans never expire. */
@@ -374,6 +375,7 @@ export async function initChain({ dir, log = console.log } = {}) {
     room._plan = { mode: 'tokens', roomId, escrow: dep.escrow, perm, gifts, base, stocks, amounts: amounts.map(String), minOut: amounts.map(String), total: String(total), approvals, hostAddr: to,
       trimmed: units.some((u, i) => u !== BigInt(Math.round(base[i].value * 100)) * 10_000n), units: Object.fromEntries(held.map(h => [h.ticker, String(h.unit)])),
       at, mainnet: true, marketOpen: marketOpen(), expiresAt: at + PLAN_TTL_MS, ...(keep && old.mode === 'tokens' && old.fromBlock != null ? { fromBlock: old.fromBlock } : {}) };
+    await issued(room, roomId);
     return room._plan;
   }
   /** Tokens plan -> wallet calls: approve(escrow, exact sum) on each stock token used, then openPotTokens (last call). */
@@ -492,6 +494,7 @@ export async function initChain({ dir, log = console.log } = {}) {
         try {
           const evs = await findLogs('PotOpened', { room: room._plan.roomId }, room._plan.fromBlock, room._plan.escrow);
           for (const ev of evs) {
+            if (room._refunds?.[String(ev.args.potId)]) continue; // already being refunded as an orphan
             const bad = await verifyPot(room, ev, room._plan.escrow);
             if (bad) { log(`chain: room ${room.code} pot ${ev.args.potId} rejected: ${bad}`); c.err = 'That pot does not match this game (' + bad + ')'; onUpdate(true); continue; }
             room._fund = { roomId: room._plan.roomId, fromBlock: room._plan.fromBlock, tx: ev.transactionHash, at: Date.now() };
@@ -644,7 +647,8 @@ export async function initChain({ dir, log = console.log } = {}) {
    *  {status, count, to, gifts:[{gift, tx, url, symbol, amount}]}; tx hashes are persisted (onUpdate(true))
    *  as soon as they are sent, and a rerun (restart) skips gifts already claimed on chain. */
   async function returnLeftovers(room, onUpdate) {
-    const ids = room.gifts.map((g, i) => (g.open ? -1 : i)).filter(i => i >= 0);
+    const bot = pid => room.players.find(p => p.id === pid)?.bot; // audit F-11: a bot's gift goes back too, nobody can claim it
+    const ids = room.gifts.map((g, i) => (!g.open || (g.owner && bot(g.owner)) ? i : -1)).filter(i => i >= 0);
     if (!ids.length) return null;
     const potId = await potOf(room), escrow = escrowOf(room);
     const pot = await pub.readContract({ address: escrow, abi: ABI, functionName: 'getPot', args: [BigInt(potId)] });
@@ -675,6 +679,52 @@ export async function initChain({ dir, log = console.log } = {}) {
     return r;
   }
 
+  /* Audit F-06: every roomId handed to a wallet is remembered (room._issued). A pot opened for one of them that the
+   * server did not adopt (host cancelled after the wallet sent it, plan refreshed, tx landed after the watch, a double
+   * send) would sit in the escrow until the 14 day reclaim. refundOrphans() sends it straight back to Pot.host, gift by
+   * gift, with oracle-signed claims paid by the relayer. State: room._refunds[potId] = {status, to, txs}. */
+  async function issued(room, roomId) {
+    const list = room._issued ||= [];
+    if (list.some(x => x.roomId === roomId)) return;
+    let fromBlock = null; try { fromBlock = Number(await pub.getBlockNumber()) - 5; } catch {}
+    list.push({ roomId, escrow: dep.escrow, fromBlock, at: Date.now() });
+    if (list.length > 40) list.splice(0, list.length - 40);
+  }
+  const refunding = new Set();
+  async function refundOrphans(room, onUpdate) {
+    const adopted = room.host?.chain?.potId != null ? String(room.host.chain.potId) : null;
+    const done = room._refunds ||= {};
+    for (const it of room._issued || []) {
+      const evs = await findLogs('PotOpened', { room: it.roomId }, it.fromBlock, it.escrow);
+      for (const ev of evs) {
+        const potId = ev.args.potId, key = String(potId);
+        if (key === adopted || done[key]?.status === 'done' || refunding.has(key)) continue;
+        // the live plan's own pot: leave it to the watcher unless it is rejected or nobody is watching any more
+        if (adopted == null && room._plan?.roomId === it.roomId && (funding.has(room) || ['ready', 'confirming'].includes(room.host?.chain?.status))
+          && !(await verifyPot(room, ev, it.escrow))) continue;
+        refunding.add(key);
+        try {
+          const pot = await pub.readContract({ address: it.escrow, abi: ABI, functionName: 'getPot', args: [potId] });
+          const gs = await pub.readContract({ address: it.escrow, abi: ABI, functionName: 'getGifts', args: [potId] });
+          const to = getAddress(pot.host), rec = done[key] ||= { status: 'pending', to, txs: [], at: Date.now() };
+          onUpdate(true);
+          for (let i = 0; i < gs.length; i++) {
+            if (gs[i].claimed) continue;
+            const sig = await signClaim(it.escrow, potId, i, to);
+            const h = await send({ address: it.escrow, abi: ABI, functionName: 'claim', args: [potId, BigInt(i), to, sig], gas: MAINNET ? 300_000n : 150_000n });
+            rec.txs.push(h); onUpdate(true);
+            await mined(h);
+          }
+          rec.status = 'done';
+          log(`chain: room ${room.code} orphan pot ${key} refunded to host ${to}: ${rec.txs.join(' ')}`);
+          onUpdate(true);
+        } catch (e) { log(`chain: orphan pot ${key} refund failed: ${e.shortMessage || e.message}`); }
+        finally { refunding.delete(key); }
+      }
+    }
+  }
+  const orphanWatch = room => (room._issued || []).some(x => Date.now() - x.at < 3 * 3600e3);
+
   /** Oracle ticket that lets the pot host cancel (refund every gift) while the game is not over and
    *  nothing was claimed. The caller enforces "game not over". Returns {escrow, potId, sig, data}. */
   async function cancelTicket(room) {
@@ -700,6 +750,7 @@ export async function initChain({ dir, log = console.log } = {}) {
   log(`chain: ${dep.name} (${chainId}) escrow ${dep.escrow} v${dep.escrowVersion || 2} relayer ${account.address}`);
   return {
     mainnet: MAINNET, tickers, capErr, hostAllowed, planFresh, replan, holdings, planTokens, netCalls, tokensOk: () => tokensOk, refreshCaps, fmtStock, caps: () => ({ ...caps }),
+    refundOrphans, orphanWatch,
     info, plan, hostCalls, prepareHost, watchHost, stopWatch, fundRoom, recoverFunding, claim, claimStatus, returnLeftovers, cancelTicket, cancelSponsored, isCancelled,
     escrowOf, escIdx, giftOfIdx, txUrl, isReady: () => ready && v3, address: account.address, chainId,
     isFunding: room => funding.has(room) || room.host?.chain?.potId != null,

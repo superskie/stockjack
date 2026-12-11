@@ -190,7 +190,8 @@ try {
   check(saved._attest?.host?.at > 0 && saved._attest.host.address === host.a.address && saved._attest.players?.[h.hello.pid]?.address === dest, 'attestations stored with the room: host ' + JSON.stringify(saved._attest?.host).slice(0, 90) + ' player at ' + saved._attest?.players?.[h.hello.pid]?.at);
   await until(() => h.last.host.returned?.status === 'done' || h.last.host.returned?.status === 'error', 60000, 'leftovers');
   const rt = h.last.host.returned;
-  check(rt.status === 'done' && rt.count === 1 && rt.to === host.a.address && +rt.gifts[0].amount > 0 && +rt.gifts[0].amount < 1, `unopened gift went back to the host wallet: ${rt.gifts[0].amount} shares of ${rt.gifts[0].symbol}`);
+  const nBack = h.last.gifts.filter(g => !g.open || h.last.players.find(p => p.id === g.owner)?.bot).length;
+  check(rt.status === 'done' && rt.count === nBack && nBack >= 1 && rt.to === host.a.address && rt.gifts.every(x => +x.amount > 0 && +x.amount < 1), `unopened + bot-held gifts (${rt.count}) went back to the host wallet: ${rt.gifts.map(x => x.amount + ' ' + x.symbol).join(', ')}`);
 } catch (e) { check(false, 'server E2E: ' + e.message + '\n' + slog.split('\n').slice(-12).join('\n')); }
 stop();
 console.log(fails ? `\n${fails} FAILED` : '\nALL PASS (mainnet mode on a local Base fork)');

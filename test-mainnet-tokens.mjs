@@ -234,10 +234,12 @@ try {
   const raw = await balOf(tok, dest), want = giftsB[saved._plan.perm.indexOf(mine.id)].amount;
   check(c1.ok && raw === want && c1.amount === C.fmtStock(tok, raw) && /c$/.test(c1.symbol), `claim lands: ${c1.amount} shares of ${c1.symbol} ($${mine.value}) in a fresh wallet, raw ${raw} = the escrow gift` + (c1.ok ? '' : ' :: ' + c1.err));
   await until(() => h.last.host.returned?.status === 'done' || h.last.host.returned?.status === 'error', 60000, 'leftovers');
-  const rt = h.last.host.returned, left = saved.gifts.find(g => !h.last.gifts[g.id].open);
-  const backRaw = giftsB[saved._plan.perm.indexOf(left.id)].amount, claimedOut = giftsB.filter((g, i) => saved._plan.perm[i] !== left.id).reduce((a, g) => { a[tickerOf(g.token)] = (a[tickerOf(g.token)] || 0n) + g.amount; return a; }, {});
-  check(rt.status === 'done' && rt.count === 1 && rt.to === host.a.address && rt.gifts[0].amount === C.fmtStock(T(left.ticker), backRaw), `unopened gift went back to the host wallet: ${rt.gifts[0].amount} shares of ${rt.gifts[0].symbol}`);
-  check((await spent('TSLA')) === (claimedOut.TSLA || 0n) && (await spent('AAPL')) === (claimedOut.AAPL || 0n), 'host wallet is down by exactly the 3 gifts that were opened, the 4th is back');
+  const isBack = id => { const g = h.last.gifts[id]; return !g.open || !!h.last.players.find(p => p.id === g.owner)?.bot; };
+  const rt = h.last.host.returned, backIds = saved.gifts.filter(g => isBack(g.id)).map(g => g.id);
+  const claimedOut = giftsB.filter((g, i) => !backIds.includes(saved._plan.perm[i])).reduce((a, g) => { a[tickerOf(g.token)] = (a[tickerOf(g.token)] || 0n) + g.amount; return a; }, {});
+  const okAmts = rt.gifts.every(x => x.amount === C.fmtStock(T(saved.gifts[x.gift].ticker), giftsB[saved._plan.perm.indexOf(x.gift)].amount));
+  check(rt.status === 'done' && rt.count === backIds.length && backIds.length >= 1 && rt.to === host.a.address && okAmts, `unopened + bot-held gifts (${rt.count}) went back to the host wallet: ${rt.gifts.map(x => x.amount + ' ' + x.symbol).join(', ')}`);
+  check((await spent('TSLA')) === (claimedOut.TSLA || 0n) && (await spent('AAPL')) === (claimedOut.AAPL || 0n), `host wallet is down by exactly the ${4 - backIds.length} gifts humans hold, the other ${backIds.length} are back`);
   guest.ws.close(); h.ws.close();
 } catch (e) { check(false, 'server E2E: ' + e.message + '\n' + slog.split('\n').slice(-12).join('\n')); }
 stop();
