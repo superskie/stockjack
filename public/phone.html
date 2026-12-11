@@ -585,8 +585,10 @@ const giftsOf=s=>hasBudget(s)?s.host.giftCount:(s.phase==='lobby'?s.players.leng
 const gval=(s,g)=>g&&g.value!=null?g.value:s.host.perGift;
 /* "$10" when every gift is the same, "$5 to $50" otherwise */
 const valRange=s=>{const h=s.host;if(!hasBudget(s)||h.min===h.max)return shortMoney(hasBudget(s)?h.min||h.perGift:h.perGift);return `${shortMoney(h.min)} to ${shortMoney(h.max)}`};
-const stockLine=s=>{const st=s.host&&s.host.stocks;if(!Array.isArray(st)||st.length>=12)return 'Gifts from all 12 stocks';return `Gifts from: <b>${st.map(esc).join(', ')}</b>`};
-const budgetErr=s=>{const N=s.players.length,G=giftsOf(s);if(G<N){const k=N-G;return `Add ${plural(k,'more gift')} or remove players`}if(hasBudget(s)&&s.host.min<1)return 'Each gift needs at least $1. Raise the pot.';if(hasBudget(s)&&s.host.max>500)return 'Each gift can be $500 max.';return null};
+const CAT=()=>MN()&&Array.isArray(NET.tickers)&&NET.tickers.length?CATALOG.filter(([t])=>NET.tickers.includes(t)):CATALOG;
+const CAPS=()=>MN()?{pot:NET.caps?NET.caps.maxPot:25,gift:NET.caps?NET.caps.maxGift:10}:null;
+const stockLine=s=>{const st=s.host&&s.host.stocks;if(!Array.isArray(st)||st.length>=CAT().length)return `Gifts from all ${CAT().length} stocks`;return `Gifts from: <b>${st.map(esc).join(', ')}</b>`};
+const budgetErr=s=>{const N=s.players.length,G=giftsOf(s);if(G<N){const k=N-G;return `Add ${plural(k,'more gift')} or remove players`}if(hasBudget(s)&&s.host.min<1)return 'Each gift needs at least $1. Raise the pot.';if(hasBudget(s)&&s.host.max>500)return 'Each gift can be $500 max.';const c=CAPS();if(c&&potOf(s)>c.pot)return `Beta cap: $${c.pot} per pot. Lower the pot.`;if(c&&hasBudget(s)&&s.host.max>c.gift)return `Beta cap: $${c.gift} per gift. Lower the pot or add gifts.`;return null};
 const drafts={};
 const MINUS=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>`;
 const PLUS=`<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M12 5v14" stroke="#fff6e4" stroke-width="4" stroke-linecap="round"/></svg>`;
@@ -595,16 +597,16 @@ const inVal=(id,v)=>drafts[id]!=null?drafts[id]:fmtIn(v);
 function budgetCard(s){const h=s.host,N=s.players.length,G=h.giftCount,auto=h.gifts==null,custom=h.mode==='custom',golden=h.mode==='golden',pick=Array.isArray(h.stocks);
  const extra=G-N;
  const gnote=G<N?`<div class="bnote warn">Add ${plural(N-G,'more gift')} or remove players</div>`:auto?`<div class="bnote">One gift per player. It follows the guest list.</div>`:extra>0?`<div class="bnote">${plural(extra,'extra gift')} ${extra===1?'goes':'go'} back to you if nobody opens ${extra===1?'it':'them'}.</div>`:'';
- const even=`<div class="presets">${[30,60,100].map(v=>`<button class="chip${h.setTotal===v?' on':''}" data-act="total" data-v="${v}">$${v}</button>`).join('')}<label class="money" aria-label="Total pot in dollars">$<input id="totin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(inVal('totin',h.total))}"></label></div>
+ const even=`<div class="presets">${(MN()?[10,15,20]:[30,60,100]).map(v=>`<button class="chip${h.setTotal===v?' on':''}" data-act="total" data-v="${v}">$${v}</button>`).join('')}<label class="money" aria-label="Total pot in dollars">$<input id="totin" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(inVal('totin',h.total))}"></label></div>
   ${golden&&h.golden!=null?`<div class="goldp"><div class="g1"><b>${shortMoney(h.golden)}</b><span>1 GOLDEN GIFT</span></div><div><b>${h.restMin===h.restMax?shortMoney(h.restMin):`${shortMoney(h.restMin)} to ${shortMoney(h.restMax)}`}</b><span>THE OTHER ${G-1}</span></div></div>
   <div class="bnote">One box is worth way more. Nobody knows which. Steal wisely.</div>`
   :`<div class="each"><span>${G?(h.min===h.max?'Each gift':'About'):'Each gift'}</span><b>${G?(h.min===h.max?shortMoney(h.min):money(h.each)+' each'):'$0'}</b></div>`}`;
  const list=(h.amounts||[]).slice(0,G).map((v,i)=>`<div class="grow"><span class="gi">${GIFT_SVG(18)}${i+1}</span><label class="money" aria-label="Gift ${i+1} amount in dollars">$<input id="amt${i}" data-i="${i}" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" value="${esc(inVal('amt'+i,v))}"></label></div>`).join('');
- const cust=`<div class="presets"><span class="pk">FILL ALL</span>${[5,10,25,50].map(v=>`<button class="chip" data-act="fillall" data-v="${v}">$${v}</button>`).join('')}</div><div class="glist">${list}</div>
+ const cust=`<div class="presets"><span class="pk">FILL ALL</span>${(MN()?[1,2,3,5]:[5,10,25,50]).map(v=>`<button class="chip" data-act="fillall" data-v="${v}">$${v}</button>`).join('')}</div><div class="glist">${list}</div>
   <div class="each"><span>Total pot</span><b>${shortMoney(h.total)}</b></div>`;
  const picked=pick?h.stocks:[];
- const grid=pick?`<div class="sgrid">${CATALOG.map(([t,c])=>`<button class="sc${picked.includes(t)?' on':''}" data-act="stock" data-t="${t}" aria-pressed="${picked.includes(t)}">${coin({ticker:t,col:c})}<span>${t}</span><span class="ck">${CHECK}</span></button>`).join('')}</div>
-  <div class="bnote">${plural(picked.length,'stock')} picked${h.repeats?'. Some gifts will repeat.':''}</div>`:`<div class="bnote">Gifts are drawn from all 12 stocks.</div>`;
+ const grid=pick?`<div class="sgrid">${CAT().map(([t,c])=>`<button class="sc${picked.includes(t)?' on':''}" data-act="stock" data-t="${t}" aria-pressed="${picked.includes(t)}">${coin({ticker:t,col:c})}<span>${t}</span><span class="ck">${CHECK}</span></button>`).join('')}</div>
+  <div class="bnote">${plural(picked.length,'stock')} picked${h.repeats?'. Some gifts will repeat.':''}</div>`:`<div class="bnote">Gifts are drawn from all ${CAT().length} stocks.</div>`;
  return `<div class="bud stk"><h3>Gifts and budget</h3>
  <div class="bl">NUMBER OF GIFTS</div>
  <div class="stepr"><button class="stp" data-act="gstep" data-d="-1"${G<=Math.max(3,0)?' disabled':''} aria-label="One gift less">${MINUS}</button><div class="sv"><b>${G}</b><small>${G===1?'gift':'gifts'}</small></div><button class="stp" data-act="gstep" data-d="1"${G>=12?' disabled':''} aria-label="One gift more">${PLUS}</button><button class="chip${auto?' on':''}" data-act="gauto">Match players</button></div>
