@@ -117,8 +117,10 @@ contract EscrowTest {
         for (uint256 i; i < st.length; ++i) m[i] = router.quote(st[i], am[i]) * 99 / 100;
     }
 
+    uint256 dl; // deadline of the last cancel ticket (v6: Cancel(potId, deadline), the server uses now + 10 minutes)
     function _csig(uint256 pk, uint256 potId) internal returns (bytes memory) {
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.cancelDigest(potId));
+        dl = block.timestamp + 10 minutes;
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.cancelDigest(potId, dl));
         return abi.encodePacked(r, s, v);
     }
 
@@ -157,20 +159,20 @@ contract EscrowTest {
         bytes memory sig = _csig(ORACLE_PK, id);
         vm.prank(winner);
         vm.expectRevert(StockjackEscrow.NotHost.selector);
-        esc.cancel(id, sig);
+        esc.cancel(id, dl, sig);
         bytes memory own = _csig(HOST_PK, id);
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.BadSig.selector);
-        esc.cancel(id, own); // host cannot sign their own cancel
+        esc.cancel(id, dl, own); // host cannot sign their own cancel
         vm.prank(host);
-        esc.cancel(id, sig);
+        esc.cancel(id, dl, sig);
         require(esc.cancelled(id), "cancelled");
         _eq(nvda.balanceOf(host), uint256(10e6) * 1e18 / 180e6, "nvda back to host");
         _eq(aapl.balanceOf(host), uint256(10e6) * 1e18 / 250e6, "aapl back to host");
         _eq(tsla.balanceOf(host), uint256(10e6) * 1e18 / 400e6, "tsla back to host");
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.Cancelled.selector);
-        esc.cancel(id, sig);
+        esc.cancel(id, dl, sig);
         bytes memory late = _sig(ORACLE_PK, id, 0, winner);
         vm.expectRevert(StockjackEscrow.AlreadyClaimed.selector);
         esc.claim(id, 0, winner, late);
@@ -182,7 +184,7 @@ contract EscrowTest {
         bytes memory sig = _csig(ORACLE_PK, id);
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.HasClaims.selector);
-        esc.cancel(id, sig);
+        esc.cancel(id, dl, sig);
     }
 
     function _sig(uint256 pk, uint256 potId, uint256 idx, address to) internal returns (bytes memory) {
@@ -280,7 +282,7 @@ contract EscrowTest {
     }
 
     function test_v4_defaults_and_no_standing_allowance() public {
-        _eq(esc.VERSION(), 5, "version");
+        _eq(esc.VERSION(), 6, "version");
         _eq(esc.maxPot(), 0, "no pot cap by default");
         _eq(esc.maxGift(), 0, "no gift cap by default");
         require(!esc.openPaused() && !esc.allowlistOn(), "switches off by default");
@@ -330,7 +332,7 @@ contract EscrowTest {
         esc.claim(a, 0, winner, _sig(ORACLE_PK, a, 0, winner));
         _eq(nvda.balanceOf(winner), uint256(10e6) * 1e18 / 180e6, "claim while paused");
         bytes memory cs = _csig(ORACLE_PK, b);
-        vm.prank(host); esc.cancel(b, cs);
+        vm.prank(host); esc.cancel(b, dl, cs);
         require(esc.cancelled(b), "cancel while paused");
         vm.warp(block.timestamp + 14 days);
         vm.prank(host); esc.reclaim(c);
@@ -415,7 +417,7 @@ contract EscrowTest {
         uint256 id2 = esc.openPotTokens(bytes32("TOK2"), st, am);
         uint256 before = nvda.balanceOf(host);
         bytes memory sig = _csig(ORACLE_PK, id2);
-        vm.prank(host); esc.cancel(id2, sig);
+        vm.prank(host); esc.cancel(id2, dl, sig);
         _eq(nvda.balanceOf(host), before + am[0] + am[2], "cancel returns tokens");
     }
     function test_tokens_caps_and_guards() public {

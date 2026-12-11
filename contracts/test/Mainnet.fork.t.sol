@@ -76,8 +76,10 @@ contract MainnetForkTest {
         (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.claimDigest(potId, idx, to));
         return abi.encodePacked(r, s, v);
     }
+    uint256 dl; // deadline of the last cancel ticket (v6: Cancel(potId, deadline), the server uses now + 10 minutes)
     function _csig(uint256 pk, uint256 potId) internal returns (bytes memory) {
-        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.cancelDigest(potId));
+        dl = block.timestamp + 10 minutes;
+        (uint8 v, bytes32 r, bytes32 s) = vm.sign(pk, esc.cancelDigest(potId, dl));
         return abi.encodePacked(r, s, v);
     }
     /// n gifts over the first n tickers, amounts cycle $1, $2, $5, $10, $1, $2, $4 (7 gifts = $25)
@@ -196,11 +198,11 @@ contract MainnetForkTest {
         bytes memory own = _csig(HOST_PK, id);
         vm.prank(host);
         vm.expectRevert(StockjackEscrow.BadSig.selector);
-        esc.cancel(id, own);
+        esc.cancel(id, dl, own);
         bytes memory sig = _csig(ORACLE_PK, id);
         vm.prank(host);
         uint256 gs = gasleft();
-        esc.cancel(id, sig);
+        esc.cancel(id, dl, sig);
         emit log_named_uint("gas cancel (3 gifts)", gs - gasleft());
         for (uint256 i; i < 3; ++i) {
             _eq(ERC20(g[i].token).balanceOf(host), g[i].amount, "gift back to host");
@@ -223,6 +225,41 @@ contract MainnetForkTest {
         _eq(ERC20(g[1].token).balanceOf(host), 0, "claimed gift stays with the winner");
         _eq(ERC20(g[2].token).balanceOf(host), g[2].amount, "tsla back");
         _eq(ERC20(g[3].token).balanceOf(host), g[3].amount, "googl back");
+    }
+
+    /// v6 on real B20 tokens: expired cancel ticket, per-gift reclaim, the gas a real B20 return needs
+    function test_fork_v6_deadline_and_reclaimGift() public {
+        if (!fork) return;
+        _eq(esc.VERSION(), 6, "v6");
+        (uint256 id,) = _open(3);
+        StockjackEscrow.Gift[] memory g = esc.getGifts(id);
+        bytes memory sig = _csig(ORACLE_PK, id);
+        uint256 t0 = block.timestamp;
+        vm.warp(dl + 1);
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.Expired.selector);
+        esc.cancel(id, dl, sig); // a hoarded ticket is dead after 10 minutes
+        vm.prank(host);
+        vm.expectRevert(StockjackEscrow.TooEarly.selector);
+        esc.reclaimGift(id, 1);
+        vm.warp(t0 + 14 days);
+        vm.prank(host);
+        uint256 gs = gasleft();
+        esc.reclaimGift(id, 1);
+        emit log_named_uint("gas reclaimGift (1 real B20 gift)", gs - gasleft());
+        _eq(ERC20(g[1].token).balanceOf(host), g[1].amount, "gift 1 back alone");
+        _eq(ERC20(g[0].token).balanceOf(host), 0, "gift 0 still in the escrow");
+        // short gas: the whole reclaim reverts, it does not skip real gifts
+        vm.prank(host);
+        (bool ok, bytes memory ret) = address(esc).call{gas: 350_000}(abi.encodeCall(esc.reclaim, (id)));
+        require(!ok && bytes4(ret) == StockjackEscrow.NotEnoughGas.selector, "NotEnoughGas, nothing skipped");
+        vm.prank(host);
+        gs = gasleft();
+        esc.reclaim{gas: 800_000}(id);
+        emit log_named_uint("gas reclaim (2 real B20 gifts, 800k limit)", gs - gasleft());
+        _eq(ERC20(g[0].token).balanceOf(host), g[0].amount, "gift 0 back");
+        _eq(ERC20(g[2].token).balanceOf(host), g[2].amount, "gift 2 back");
+        require(esc.getGift(id, 0).claimed && esc.getGift(id, 2).claimed, "real B20 returns pass the RETURN_GAS budget");
     }
 
     function test_fork_minOut_reverts() public {

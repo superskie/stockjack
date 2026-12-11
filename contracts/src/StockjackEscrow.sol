@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import {Owned, ERC20} from "./Tokens.sol";
 import {IStockRouter} from "./IStockRouter.sol";
 
-/// Stockjack pot escrow (v4). The host funds one pot in USDC from their own wallet, it is swapped
+/// Stockjack pot escrow (v6). The host funds one pot in USDC from their own wallet, it is swapped
 /// into one stock gift per amount (the host picks how many gifts and what each one is worth).
 /// Gifts sit here, never in a Stockjack wallet. A winner claims with an EIP-712 ticket signed by
 /// the game oracle (the server that ran the game). Anyone may submit the claim (gasless for the
@@ -17,14 +17,20 @@ import {IStockRouter} from "./IStockRouter.sol";
 /// safety switches that only ever restrict openPot: maxPot, maxGift, openPaused, host allowlist.
 /// The owner can NOT touch funded gifts: claim, cancel and reclaim have no owner gate or pause.
 /// v5: openPotTokens, the host deposits stock tokens they already hold instead of USDC.
+/// v6 (audit F-02, F-09, F-10): the cancel ticket carries a deadline, a signature never verifies against
+/// the zero address and the oracle can never be the zero address, one gift whose token refuses the
+/// transfer no longer blocks cancel / reclaim of the others (it stays unclaimed, see reclaimGift), and
+/// every entry point is nonReentrant.
 contract StockjackEscrow is Owned {
     struct Gift { address token; uint256 amount; bool claimed; }
     struct Pot { address host; address oracle; bytes32 room; uint64 createdAt; uint256 total; }
 
-    uint256 public constant VERSION = 5;
+    uint256 public constant VERSION = 6;
     uint256 public constant RECLAIM_AFTER = 14 days;
+    /// gas budget of one token transfer inside cancel / reclaim (a real B20 transfer measures under 100k on a Base fork)
+    uint256 public constant RETURN_GAS = 400_000;
     bytes32 public constant CLAIM_TYPEHASH = keccak256("Claim(uint256 potId,uint256 giftIdx,address to)");
-    bytes32 public constant CANCEL_TYPEHASH = keccak256("Cancel(uint256 potId)");
+    bytes32 public constant CANCEL_TYPEHASH = keccak256("Cancel(uint256 potId,uint256 deadline)");
 
     ERC20 public immutable usdc;
     IStockRouter public immutable router;
@@ -55,6 +61,8 @@ contract StockjackEscrow is Owned {
     event GiftClaimed(uint256 indexed potId, uint256 indexed giftIdx, address indexed to, address token, uint256 amount);
     event GiftReclaimed(uint256 indexed potId, uint256 indexed giftIdx, address indexed host, address token, uint256 amount);
     event PotCancelled(uint256 indexed potId, address indexed host);
+    /// cancel / reclaim could not send this gift to the host (token refused the transfer). It stays unclaimed.
+    event GiftReturnFailed(uint256 indexed potId, uint256 indexed giftIdx, address indexed host, address token, uint256 amount);
     event CapsChanged(uint256 maxPot, uint256 maxGift);
     event OpenPausedChanged(bool paused);
     event AllowlistChanged(bool on);
@@ -75,8 +83,21 @@ contract StockjackEscrow is Owned {
     error HostNotAllowed();
     error PotTooBig(uint256 total, uint256 maxPot);
     error GiftTooBig(uint256 giftIdx, uint256 amount, uint256 maxGift);
+    error ZeroAddress();
+    error Expired();
+    error Reentrancy();
+    error NotEnoughGas();
+
+    uint256 private _lock = 1;
+    modifier nonReentrant() {
+        if (_lock != 1) revert Reentrancy();
+        _lock = 2;
+        _;
+        _lock = 1;
+    }
 
     constructor(address o, ERC20 u, IStockRouter r, address oracle_) Owned(o) {
+        if (oracle_ == address(0)) revert ZeroAddress();
         usdc = u; router = r; oracle = oracle_;
         emit OracleChanged(oracle_);
         DOMAIN_SEPARATOR = keccak256(abi.encode(
@@ -84,7 +105,7 @@ contract StockjackEscrow is Owned {
             keccak256("Stockjack"), keccak256("1"), block.chainid, address(this)));
     }
 
-    function setOracle(address o) external onlyOwner { oracle = o; emit OracleChanged(o); }
+    function setOracle(address o) external onlyOwner { if (o == address(0)) revert ZeroAddress(); oracle = o; emit OracleChanged(o); }
     function setMaxPot(uint256 v) external onlyOwner { maxPot = v; emit CapsChanged(v, maxGift); }
     function setMaxGift(uint256 v) external onlyOwner { maxGift = v; emit CapsChanged(maxPot, v); }
     function setOpenPaused(bool v) external onlyOwner { openPaused = v; emit OpenPausedChanged(v); }
@@ -100,7 +121,7 @@ contract StockjackEscrow is Owned {
     /// The pot must be opened by the host directly (or in the host's own wallet batch): do not
     /// let a third party pick minOut for you.
     function openPot(bytes32 room, address[] calldata stocks, uint256[] calldata amounts, uint256[] calldata minOut)
-        external returns (uint256 potId)
+        external nonReentrant returns (uint256 potId)
     {
         uint256 n = stocks.length;
         if (n == 0 || amounts.length != n || minOut.length != n) revert Empty();
@@ -135,7 +156,7 @@ contract StockjackEscrow is Owned {
     /// value at the router's spot quote: value_i = amounts[i] * 1e6 / quote(stock, 1e6).
     /// Pot.total holds that estimated USDC value.
     function openPotTokens(bytes32 room, address[] calldata stocks, uint256[] calldata amounts)
-        external returns (uint256 potId)
+        external nonReentrant returns (uint256 potId)
     {
         uint256 n = stocks.length;
         if (n == 0 || amounts.length != n) revert Empty();
@@ -169,17 +190,23 @@ contract StockjackEscrow is Owned {
         return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, keccak256(abi.encode(CLAIM_TYPEHASH, potId, giftIdx, to))));
     }
 
-    function cancelDigest(uint256 potId) public view returns (bytes32) {
-        return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, keccak256(abi.encode(CANCEL_TYPEHASH, potId))));
+    function cancelDigest(uint256 potId, uint256 deadline) public view returns (bytes32) {
+        return keccak256(abi.encodePacked("\x19\x01", DOMAIN_SEPARATOR, keccak256(abi.encode(CANCEL_TYPEHASH, potId, deadline))));
     }
 
-    function claim(uint256 potId, uint256 giftIdx, address to, bytes calldata sig) external {
+    /// v6: a signature is valid only if it recovers to a NON-ZERO address equal to the pot's oracle.
+    function _signedBy(bytes32 digest, bytes calldata sig, address signer) internal pure returns (bool) {
+        address rec = _recover(digest, sig);
+        return rec != address(0) && rec == signer;
+    }
+
+    function claim(uint256 potId, uint256 giftIdx, address to, bytes calldata sig) external nonReentrant {
         Pot storage p = _pots[potId];
         if (p.host == address(0)) revert BadPot();
         if (giftIdx >= _gifts[potId].length) revert BadGift();
         Gift storage g = _gifts[potId][giftIdx];
         if (g.claimed) revert AlreadyClaimed();
-        if (to == address(0) || _recover(claimDigest(potId, giftIdx, to), sig) != p.oracle) revert BadSig();
+        if (to == address(0) || !_signedBy(claimDigest(potId, giftIdx, to), sig, p.oracle)) revert BadSig();
         g.claimed = true;
         ++claimedCount[potId];
         _safeTransfer(g.token, to, g.amount);
@@ -187,36 +214,63 @@ contract StockjackEscrow is Owned {
     }
 
     /// The game was aborted before anyone claimed: the host takes every gift back right away.
-    /// Needs a Cancel(potId) ticket from the pot's oracle (the server only signs while the game is
-    /// not over), so a host cannot pull gifts away from winners after the game.
-    function cancel(uint256 potId, bytes calldata sig) external {
+    /// Needs a Cancel(potId, deadline) ticket from the pot's oracle (the server only signs while the
+    /// game is not over, and stops the game when it does), valid until `deadline` (v6), so a host
+    /// cannot keep a ticket and pull gifts away from winners later.
+    /// A gift whose token refuses the transfer stays in the escrow, unclaimed (GiftReturnFailed):
+    /// the host can retry it with reclaimGift / reclaim at any time once the pot is cancelled.
+    function cancel(uint256 potId, uint256 deadline, bytes calldata sig) external nonReentrant {
         Pot storage p = _pots[potId];
         if (p.host == address(0)) revert BadPot();
         if (msg.sender != p.host) revert NotHost();
         if (cancelled[potId]) revert Cancelled();
         if (claimedCount[potId] != 0) revert HasClaims();
-        if (_recover(cancelDigest(potId), sig) != p.oracle) revert BadSig();
+        if (block.timestamp > deadline) revert Expired();
+        if (!_signedBy(cancelDigest(potId, deadline), sig, p.oracle)) revert BadSig();
         cancelled[potId] = true;
         emit PotCancelled(potId, p.host);
         _returnAll(potId, p.host);
     }
 
-    /// After 14 days the host takes back every unclaimed gift.
-    function reclaim(uint256 potId) external {
+    /// Host only: after 14 days, or at any time once the pot was cancelled.
+    function _hostMayReclaim(uint256 potId) internal view returns (address host) {
         Pot storage p = _pots[potId];
-        if (p.host == address(0)) revert BadPot();
-        if (msg.sender != p.host) revert NotHost();
-        if (block.timestamp < p.createdAt + RECLAIM_AFTER) revert TooEarly();
-        _returnAll(potId, p.host);
+        host = p.host;
+        if (host == address(0)) revert BadPot();
+        if (msg.sender != host) revert NotHost();
+        if (!cancelled[potId] && block.timestamp < p.createdAt + RECLAIM_AFTER) revert TooEarly();
     }
 
+    /// After 14 days the host takes back every unclaimed gift (gifts that cannot be sent are skipped).
+    function reclaim(uint256 potId) external nonReentrant {
+        _returnAll(potId, _hostMayReclaim(potId));
+    }
+
+    /// v6: the host takes back ONE unclaimed gift (same timing as reclaim). Reverts if the token
+    /// refuses the transfer, so the other gifts never depend on it.
+    function reclaimGift(uint256 potId, uint256 giftIdx) external nonReentrant {
+        address host = _hostMayReclaim(potId);
+        if (giftIdx >= _gifts[potId].length) revert BadGift();
+        Gift storage g = _gifts[potId][giftIdx];
+        if (g.claimed) revert AlreadyClaimed();
+        g.claimed = true;
+        _safeTransfer(g.token, host, g.amount);
+        emit GiftReclaimed(potId, giftIdx, host, g.token, g.amount);
+    }
+
+    /// Send every unclaimed gift to the host. One failing token cannot brick the others: its gift is
+    /// left unclaimed and reported with GiftReturnFailed.
     function _returnAll(uint256 potId, address host) internal {
         Gift[] storage gs = _gifts[potId];
         for (uint256 i; i < gs.length; ++i) {
             if (gs[i].claimed) continue;
-            gs[i].claimed = true;
-            _safeTransfer(gs[i].token, host, gs[i].amount);
-            emit GiftReclaimed(potId, i, host, gs[i].token, gs[i].amount);
+            gs[i].claimed = true; // effects first, undone below if the token says no
+            if (_tryTransfer(gs[i].token, host, gs[i].amount)) {
+                emit GiftReclaimed(potId, i, host, gs[i].token, gs[i].amount);
+            } else {
+                gs[i].claimed = false;
+                emit GiftReturnFailed(potId, i, host, gs[i].token, gs[i].amount);
+            }
         }
     }
 
@@ -229,6 +283,24 @@ contract StockjackEscrow is Owned {
         if (token.code.length == 0) revert TransferFailed();
         (bool ok, bytes memory ret) = token.call(data);
         if (!ok || (ret.length != 0 && !abi.decode(ret, (bool)))) revert TransferFailed();
+    }
+    /// Transfer that reports failure instead of reverting (same success rule as _call: the call must
+    /// succeed and return nothing or true). The token gets a fixed gas budget (RETURN_GAS) and at most
+    /// 32 bytes of its answer are read, so a hostile or broken token can neither burn the whole
+    /// transaction nor bomb it with return data. The caller must bring enough gas for that budget:
+    /// otherwise the transaction reverts (NotEnoughGas) instead of skipping a gift that would have
+    /// gone through, which also keeps wallet gas estimates honest.
+    function _tryTransfer(address token, address to, uint256 amount) private returns (bool) {
+        if (token.code.length == 0) return false;
+        if (gasleft() < RETURN_GAS + RETURN_GAS / 63 + 20_000) revert NotEnoughGas();
+        bytes memory data = abi.encodeWithSelector(ERC20.transfer.selector, to, amount);
+        bool ok; uint256 size; uint256 word;
+        assembly {
+            ok := call(RETURN_GAS, token, 0, add(data, 32), mload(data), 0, 32)
+            size := returndatasize()
+            word := mload(0)
+        }
+        return ok && (size == 0 || (size >= 32 && word == 1));
     }
     function _safeTransfer(address token, address to, uint256 amount) internal {
         _call(token, abi.encodeWithSelector(ERC20.transfer.selector, to, amount));
