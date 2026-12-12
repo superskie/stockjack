@@ -307,6 +307,9 @@
     while (Date.now() - t < ms) { try { const r = await prov.request({ method: 'eth_getTransactionReceipt', params: [h] }); if (r) return r; } catch (e) { } await sleep(1500); }
     return null;
   }
+  // Base Builder Code bc_dqo2e4c9 as an ERC-8021 suffix (ox Attribution.toDataSuffix). Appended after checkPlan, contracts ignore it.
+  const BC_SUFFIX = '62635f64716f32653463390b0080218021802180218021802180218021';
+  const bc = d => (d || '0x') + BC_SUFFIX;
   const unsupported = e => e && (e.code === 4200 || e.code === -32601 || e.code === 4100 && /method/i.test(e.message || '') || /not supported|unsupported|does not exist|not found|unknown method|wallet_sendCalls/i.test(e.message || ''));
   async function sendCalls() {
     if (busy || !plan || !prov || !addr) return;
@@ -324,7 +327,7 @@
       if (walletKind === 'inj') await switchChain(prov);
       let batched = false;
       try {
-        const res = await prov.request({ method: 'wallet_sendCalls', params: [{ version: '2.0.0', chainId: plan.chainHex, from: addr, atomicRequired: true, calls }] });
+        const res = await prov.request({ method: 'wallet_sendCalls', params: [{ version: '2.0.0', chainId: plan.chainHex, from: addr, atomicRequired: true, calls, capabilities: { dataSuffix: { value: '0x' + BC_SUFFIX, optional: true } } }] });
         batched = true;
         O.send({ t: 'fundSent' });
         const id = res && (res.id || res);
@@ -336,11 +339,11 @@
       if (!batched) { // plain transactions: each approve (one per token), wait, then the pot call (always the last one)
         const pc = plan.calls, last = pc[pc.length - 1];
         for (const a of pc.slice(0, -1)) {
-          const h1 = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: a.to, data: a.data, value: '0x0' }] });
+          const h1 = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: a.to, data: bc(a.data), value: '0x0' }] });
           const r1 = await receipt(h1);
           if (!r1 || (r1.status && r1.status !== '0x1' && r1.status !== 1 && r1.status !== 'success')) throw new Error('The approve step failed. Try again.');
         }
-        const h2 = await prov.request({ method: 'eth_sendTransaction', params: [Object.assign({ from: addr, to: last.to, data: last.data, value: '0x0' }, /^0x[0-9a-fA-F]{1,6}$/.test(last.gas || '') ? { gas: last.gas } : {})] });
+        const h2 = await prov.request({ method: 'eth_sendTransaction', params: [Object.assign({ from: addr, to: last.to, data: bc(last.data), value: '0x0' }, /^0x[0-9a-fA-F]{1,6}$/.test(last.gas || '') ? { gas: last.gas } : {})] });
         txLink = plan.explorer ? plan.explorer + '/tx/' + h2 : '';
         O.send({ t: 'fundSent', tx: h2 });
       }
@@ -389,7 +392,7 @@
         const hex = '0x' + Number(m.chainId).toString(16); let cur = null; try { cur = String(await prov.request({ method: 'eth_chainId' })).toLowerCase(); } catch (e) { }
         if (cur !== hex) await prov.request({ method: 'wallet_switchEthereumChain', params: [{ chainId: hex }] });
       }
-      const h = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: m.escrow, data: m.data, value: '0x0' }] });
+      const h = await prov.request({ method: 'eth_sendTransaction', params: [{ from: addr, to: m.escrow, data: bc(m.data), value: '0x0' }] });
       O.send({ t: 'abortSent', tx: h }); O.toast('Refund sent. Back to the lobby soon.');
     } catch (e) { O.toast(e && e.code === 4001 ? 'Refund not sent yet. This game is cancelled, send the refund to get your pot back.' : 'The refund did not go through. Try again.'); }
     cancelBusy = false;

@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Attribution } from 'ox/erc8021';
 import { createPublicClient, createWalletClient, http, fallback, parseAbi, isAddress, getAddress, keccak256, toHex, parseEventLogs, formatUnits, encodeFunctionData, decodeFunctionResult, encodeAbiParameters, parseEther } from 'viem';
 import { SWAPSIM_CODE, SWAPSIM_ABI } from './swapsim.mjs';
 import { loadKeys } from './keys.mjs';
@@ -135,7 +136,10 @@ export async function initChain({ dir, log = console.log } = {}) {
   const explorer = dep.explorer || (chainId === 84532 ? 'https://sepolia.basescan.org' : null);
   const chain = { id: chainId, name: dep.name, nativeCurrency: { name: 'ETH', symbol: 'ETH', decimals: 18 }, rpcUrls: { default: { http: rpcs } } };
   const pub = createPublicClient({ chain, transport: transport({ retryCount: 2, timeout: 20_000 }) });
-  const wallet = createWalletClient({ account, chain, transport: transport({ retryCount: 1, timeout: 20_000 }) });
+  // Base Builder Code (ERC-8021): every tx the relayer sends carries the attribution suffix. Contracts ignore trailing calldata.
+  const BUILDER_CODE = env.BUILDER_CODE ?? 'bc_dqo2e4c9';
+  const dataSuffix = BUILDER_CODE ? Attribution.toDataSuffix({ codes: [BUILDER_CODE] }) : undefined;
+  const wallet = createWalletClient({ account, chain, transport: transport({ retryCount: 1, timeout: 20_000 }), ...(dataSuffix ? { dataSuffix } : {}) });
   try { const got = await pub.getChainId(); if (got !== chainId) { log(`chain: off (rpc chainId ${got} != ${chainId})`); return null; } }
   catch (e) { log('chain: off (rpc unreachable: ' + e.shortMessage + ')'); return null; }
   const v3 = (dep.escrowVersion || 0) >= 3;
